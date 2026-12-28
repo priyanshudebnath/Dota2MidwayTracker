@@ -292,6 +292,7 @@
     <div class="controls">
         <input
             type="search"
+            id="souvenirSearch"
             placeholder="Search souvenirs..."
             aria-label="Search souvenirs"
         >
@@ -359,6 +360,22 @@ async function loadSouvenirs() {
     }
 }
 
+    const searchInput = document.getElementById("souvenirSearch");
+
+searchInput.addEventListener("input", function () {
+    const query = this.value.toLowerCase();
+
+    document.querySelectorAll(".souvenir-card").forEach(card => {
+        const name = card.querySelector("h3").textContent.toLowerCase();
+        const heroes = card.querySelector(".hero-tags").textContent.toLowerCase();
+
+        card.style.display =
+            name.includes(query) || heroes.includes(query)
+                ? ""
+                : "none";
+    });
+});
+    
 loadSouvenirs();
 </script>
 
