@@ -10,7 +10,7 @@ from catalogue_importer import (
     import_items,
     import_dark_carnival_souvenirs,
     import_souvenir_hero_pools,
-    check_souvenir_image_urls
+    import_souvenir_image_urls
 )
 
 app = FastAPI(
@@ -156,8 +156,9 @@ def import_souvenir_hero_catalogue(
             detail="Souvenir hero import failed. Check Render logs."
         )
 
-@app.post("/api/admin/check-souvenir-images")
-def check_souvenir_images(
+
+@app.post("/api/admin/import/souvenir-images")
+def import_souvenir_images(
     x_admin_key: str = Header(default="")
 ):
     expected_key = os.getenv("ADMIN_IMPORT_KEY", "")
@@ -171,10 +172,10 @@ def check_souvenir_images(
         )
 
     try:
-        return check_souvenir_image_urls(limit=10)
+        return import_souvenir_image_urls()
     except Exception:
-        logging.exception("Souvenir image check failed")
+        logging.exception("Souvenir image import failed")
         raise HTTPException(
             status_code=500,
-            detail="Image check failed. Check Render logs."
+            detail="Souvenir image import failed. Check Render logs."
         )
