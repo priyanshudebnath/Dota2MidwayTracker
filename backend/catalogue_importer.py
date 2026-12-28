@@ -13,15 +13,29 @@ STEAM_IMAGE_BASE = (
 
 
 def import_heroes():
-    response = requests.get(HEROES_URL, timeout=30)
+    response = requests.get(
+        HEROES_URL,
+        timeout=30
+    )
     response.raise_for_status()
 
     heroes = response.json()
-    db = get_database()
 
+    # Support both dictionary and list formats
+    if isinstance(heroes, dict):
+        hero_records = heroes.values()
+    elif isinstance(heroes, list):
+        hero_records = heroes
+    else:
+        raise ValueError("Unexpected hero data format")
+
+    db = get_database()
     rows = []
 
-    for hero in heroes:
+    for hero in hero_records:
+        if not isinstance(hero, dict):
+            continue
+
         image_path = hero.get("img", "")
 
         image_url = (
@@ -36,11 +50,13 @@ def import_heroes():
             "image_url": image_url
         })
 
-    if rows:
-        db.table("hero_catalog").upsert(
-            rows,
-            on_conflict="hero_id"
-        ).execute()
+    if not rows:
+        raise ValueError("No hero records found")
+
+    db.table("hero_catalog").upsert(
+        rows,
+        on_conflict="hero_id"
+    ).execute()
 
     return {
         "status": "success",
