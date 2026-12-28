@@ -406,7 +406,8 @@ def import_souvenir_hero_pools():
         "missing_souvenirs": sorted(missing_items)
     }
 
-def check_souvenir_image_urls(limit=10):
+
+def import_souvenir_image_urls():
     db = get_database()
 
     souvenirs = (
@@ -421,86 +422,54 @@ def check_souvenir_image_urls(limit=10):
 
     items = (
         db.table("item_catalog")
-        .select("item_id, display_name, raw_data")
+        .select("item_id, raw_data")
         .execute()
     )
 
-    results = []
-    checked = 0
+    updated = 0
+    missing_texture = []
+    invalid_texture = []
 
     for item in items.data:
-        if item["item_id"] not in souvenir_ids:
+        item_id = item["item_id"]
+
+        if item_id not in souvenir_ids:
             continue
 
         raw_data = item.get("raw_data") or {}
         texture = raw_data.get("texture_name", "")
 
         if not texture:
+            missing_texture.append(item_id)
             continue
 
         slug = texture.split("/")[-1]
 
-        if not slug.startswith("dark_carnival_relic_"):
+        prefix = "dark_carnival_relic_"
+
+        if not slug.startswith(prefix):
+            invalid_texture.append({
+                "item_id": item_id,
+                "texture_name": texture
+            })
             continue
 
-        slug = slug.replace(
-            "dark_carnival_relic_", "", 1
-        )
+        slug = slug[len(prefix):]
 
         image_url = (
             f"https://dotatrack.com/dc/s-{slug}.webp?v=1"
         )
 
-        checked += 1
+        db.table("item_catalog").update({
+            "image_url": image_url
+        }).eq("item_id", item_id).execute()
 
-        try:
-            response = requests.get(
-                image_url,
-                timeout=15,
-                stream=True
-            )
-
-            content_type = response.headers.get(
-                "Content-Type", ""
-            )
-
-            success = (
-                response.status_code == 200
-                and "image" in content_type.lower()
-            )
-
-            results.append({
-                "item_id": item["item_id"],
-                "name": item["display_name"],
-                "status": "ok" if success else "failed",
-                "http_status": response.status_code,
-                "image_url": image_url
-            })
-
-            response.close()
-
-        except requests.RequestException as error:
-            results.append({
-                "item_id": item["item_id"],
-                "name": item["display_name"],
-                "status": "error",
-                "error": str(error),
-                "image_url": image_url
-            })
-
-        if checked >= limit:
-            break
+        updated += 1
 
     return {
         "status": "success",
-        "checked": checked,
-        "working": sum(
-            1 for item in results
-            if item["status"] == "ok"
-        ),
-        "failed": sum(
-            1 for item in results
-            if item["status"] != "ok"
-        ),
-        "results": results
+        "souvenirs_found": len(souvenir_ids),
+        "images_updated": updated,
+        "missing_texture": missing_texture,
+        "invalid_texture": invalid_texture
     }
