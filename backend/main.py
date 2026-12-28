@@ -213,3 +213,56 @@ def heroes_page():
 @app.get("/team")
 def team_page():
     return FileResponse(BASE_DIR / "static" / "team.html")
+
+@app.get("/api/souvenirs")
+def get_souvenirs():
+    db = get_database()
+
+    souvenirs = db.table("souvenir_catalog").select(
+        "item_id,souvenir_type,rarity,description,unlock_information"
+    ).execute().data
+
+    items = db.table("item_catalog").select(
+        "item_id,internal_name,display_name,image_url"
+    ).execute().data
+
+    associations = db.table("souvenir_heroes").select(
+        "item_id,hero_id,pool_type"
+    ).execute().data
+
+    heroes = db.table("hero_catalog").select(
+        "hero_id,display_name,image_url"
+    ).execute().data
+
+    item_map = {item["item_id"]: item for item in items}
+    hero_map = {hero["hero_id"]: hero for hero in heroes}
+
+    result = []
+
+    for souvenir in souvenirs:
+        item = item_map.get(souvenir["item_id"], {})
+
+        related_heroes = []
+
+        for association in associations:
+            if association["item_id"] == souvenir["item_id"]:
+                hero = hero_map.get(association["hero_id"])
+
+                if hero:
+                    related_heroes.append({
+                        **hero,
+                        "pool_type": association["pool_type"]
+                    })
+
+        result.append({
+            **souvenir,
+            "internal_name": item.get("internal_name"),
+            "display_name": item.get("display_name"),
+            "image_url": item.get("image_url"),
+            "heroes": related_heroes
+        })
+
+    return {
+        "total": len(result),
+        "souvenirs": result
+    }
