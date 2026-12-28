@@ -9,7 +9,8 @@ from catalogue_importer import (
     import_heroes,
     import_items,
     import_dark_carnival_souvenirs,
-    import_souvenir_hero_pools
+    import_souvenir_hero_pools,
+    check_souvenir_image_urls
 )
 
 app = FastAPI(
@@ -153,4 +154,27 @@ def import_souvenir_hero_catalogue(
         raise HTTPException(
             status_code=500,
             detail="Souvenir hero import failed. Check Render logs."
+        )
+
+@app.post("/api/admin/check-souvenir-images")
+def check_souvenir_images(
+    x_admin_key: str = Header(default="")
+):
+    expected_key = os.getenv("ADMIN_IMPORT_KEY", "")
+
+    if not expected_key or not secrets.compare_digest(
+        x_admin_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin key"
+        )
+
+    try:
+        return check_souvenir_image_urls(limit=10)
+    except Exception:
+        logging.exception("Souvenir image check failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Image check failed. Check Render logs."
         )
