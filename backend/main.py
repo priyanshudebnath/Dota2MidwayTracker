@@ -1,5 +1,10 @@
-from fastapi import FastAPI
+
+import os
+import secrets
+
+from fastapi import FastAPI, Header, HTTPException
 from database import get_database
+from catalogue_importer import import_heroes
 
 app = FastAPI(
     title="Midway Tracker API",
@@ -7,11 +12,11 @@ app = FastAPI(
     version="0.1.0"
 )
 
+
 @app.get("/")
 def home():
-    return {
-        "message": "Welcome to Midway Tracker"
-    }
+    return {"message": "Welcome to Midway Tracker"}
+
 
 @app.get("/api/health")
 def health_check():
@@ -20,17 +25,14 @@ def health_check():
         "message": "Midway Tracker API is running!"
     }
 
+
 @app.get("/api/database-check")
 def database_check():
     try:
         db = get_database()
-
-        result = (
-            db.table("matches")
-            .select("match_id")
-            .limit(1)
-            .execute()
-        )
+        db.table("matches").select(
+            "match_id"
+        ).limit(1).execute()
 
         return {
             "status": "connected",
@@ -39,9 +41,31 @@ def database_check():
             "tables_tested": ["matches"]
         }
 
-    except Exception as error:
-        return {
-            "status": "error",
-            "message": "Database connection failed",
-            "error": str(error)
-        }
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection failed"
+        )
+
+
+@app.post("/api/admin/import/heroes")
+def import_hero_catalogue(
+    x_admin_key: str = Header(default="")
+):
+    expected_key = os.getenv("ADMIN_IMPORT_KEY", "")
+
+    if not expected_key or not secrets.compare_digest(
+        x_admin_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin key"
+        )
+
+    try:
+        return import_heroes()
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Hero catalogue import failed. Check Render logs."
+        )
