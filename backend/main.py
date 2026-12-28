@@ -194,3 +194,8 @@ def import_souvenir_images(
             status_code=500,
             detail="Souvenir image import failed. Check Render logs."
         )
+
+@app.get("/matches")
+def matches_page():
+    return FileResponse(BASE_DIR / "static" / "matches.html"
+                       )
