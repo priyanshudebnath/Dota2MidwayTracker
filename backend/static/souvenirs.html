@@ -297,7 +297,7 @@
             aria-label="Search souvenirs"
         >
 
-        <select aria-label="Filter by hero">
+        <select id="heroFilter" aria-label="Filter by hero">
             <option value="">All Heroes</option>
         </select>
     </div>
@@ -328,6 +328,26 @@ async function loadSouvenirs() {
         }
 
         const data = await response.json();
+        const heroFilter = document.getElementById("heroFilter");
+
+const uniqueHeroes = new Map();
+
+data.souvenirs.forEach(souvenir => {
+    souvenir.heroes.forEach(hero => {
+        uniqueHeroes.set(hero.hero_id, hero.display_name);
+    });
+});
+
+heroFilter.innerHTML = '<option value="">All Heroes</option>';
+
+[...uniqueHeroes.entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]))
+    .forEach(([id, name]) => {
+        const option = document.createElement("option");
+        option.value = id;
+        option.textContent = name;
+        heroFilter.appendChild(option);
+    });
 
         grid.innerHTML = "";
 
