@@ -372,13 +372,19 @@ heroFilter.innerHTML = '<option value="">All Heroes</option>';
     .map(hero => `<span class="hero-tag">${hero.display_name}</span>`)
     .join("");
 
-            card.innerHTML = `
-                ${image}
-                <h3>${souvenir.display_name || "Unknown Souvenir"}</h3>
-           <div class="hero-tags">
-    ${heroes || '<span class="hero-tag">No hero data</span>'}
-</div>
-            `;
+       
+card.innerHTML = `
+    ${image}
+    <h3>${souvenir.display_name || "Unknown Souvenir"}</h3>
+    <div class="hero-tags">
+        ${heroes || '<span class="hero-tag">No hero data</span>'}
+    </div>
+    <label class="collection-check">
+        <input type="checkbox" class="collected-checkbox"
+            ${collectedIds.has(Number(souvenir.item_id)) ? "checked" : ""}>
+        Collected
+    </label>
+`;
 
             grid.appendChild(card);
         });
