@@ -1,6 +1,7 @@
 
 import os
 import secrets
+import logging
 
 from fastapi import FastAPI, Header, HTTPException
 from database import get_database
@@ -61,10 +62,14 @@ def import_hero_catalogue(
             status_code=401,
             detail="Invalid admin key"
         )
-
+        
     try:
-        return import_heroes()
+        result = import_heroes()
+        return result
+
     except Exception:
+        logging.exception("Hero catalogue import failed")
+
         raise HTTPException(
             status_code=500,
             detail="Hero catalogue import failed. Check Render logs."
