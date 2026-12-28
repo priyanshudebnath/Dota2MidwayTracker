@@ -204,3 +204,13 @@ def matches_page():
 def souvenirs_page():
     return FileResponse(BASE_DIR / "static" / "souvenirs.html"
                        )
+
+@app.get("/heroes")
+def heroes_page():
+    return FileResponse(BASE_DIR / "static" / "heroes.html")
+
+
+@app.get("/team")
+def team_page():
+    return FileResponse(BASE_DIR / "static" / "team.htm
+    l")
