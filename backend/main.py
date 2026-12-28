@@ -8,7 +8,8 @@ from database import get_database
 from catalogue_importer import (
     import_heroes,
     import_items,
-    import_dark_carnival_souvenirs
+    import_dark_carnival_souvenirs,
+    import_souvenir_hero_pools
 )
 
 app = FastAPI(
@@ -129,4 +130,27 @@ def import_souvenir_catalogue(
         raise HTTPException(
             status_code=500,
             detail="Souvenir import failed. Check Render logs."
+        )
+
+@app.post("/api/admin/import/souvenir-heroes")
+def import_souvenir_hero_catalogue(
+    x_admin_key: str = Header(default="")
+):
+    expected_key = os.getenv("ADMIN_IMPORT_KEY", "")
+
+    if not expected_key or not secrets.compare_digest(
+        x_admin_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin key"
+        )
+
+    try:
+        return import_souvenir_hero_pools()
+    except Exception:
+        logging.exception("Souvenir hero import failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Souvenir hero import failed. Check Render logs."
         )
