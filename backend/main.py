@@ -3,6 +3,10 @@ import os
 import secrets
 import logging
 
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+
 from fastapi import FastAPI, Header, HTTPException
 from database import get_database
 from catalogue_importer import (
@@ -19,6 +23,17 @@ app = FastAPI(
     version="0.1.0"
 )
 
+BASE_DIR = Path(__file__).resolve().parent
+
+app.mount(
+    "/static",
+    StaticFiles(directory=BASE_DIR / "static"),
+    name="static"
+)
+
+@app.get("/")
+def homepage():
+    return FileResponse(BASE_DIR / "static" / "index.html")
 
 @app.get("/")
 def home():
