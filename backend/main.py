@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from fastapi import Body
 
 from fastapi import FastAPI, Header, HTTPException
 from database import get_database
@@ -16,6 +17,13 @@ from catalogue_importer import (
     import_souvenir_hero_pools,
     import_souvenir_image_urls
 )
+from datetime import datetime, timezone
+
+db.table("souvenir_collection").update({
+    "collected": collected,
+    "collected_at": datetime.now(timezone.utc).isoformat() if collected else None,
+    "updated_at": datetime.now(timezone.utc).isoformat()
+}).eq("item_id", item_id).execute()
 
 app = FastAPI(
     title="Midway Tracker API",
@@ -287,4 +295,27 @@ def get_collection():
         "missing": len(records) - len(collected_ids),
         "collected_ids": collected_ids
  
+    }
+
+@app.post("/api/collection/{item_id}")
+def update_collection(item_id: int, collected: bool = Body(..., embed=True)):
+    db = get_database()
+
+    existing = db.table("souvenir_collection").select(
+        "item_id"
+    ).eq("item_id", item_id).execute().data
+
+    if not existing:
+        raise HTTPException(status_code=404, detail="Souvenir not found")
+
+    db.table("souvenir_collection").update({
+        "collected": collected,
+        "collected_at": "now()" if collected else None,
+        "updated_at": "now()"
+    }).eq("item_id", item_id).execute()
+
+    return {
+        "status": "success",
+        "item_id": item_id,
+        "collected": collected
     }
