@@ -386,6 +386,35 @@ card.innerHTML = `
     </label>
 `;
 
+const checkbox = card.querySelector(".collected-checkbox");
+
+checkbox.addEventListener("change", async function () {
+    const isCollected = this.checked;
+
+    try {
+        const response = await fetch(
+            `/api/collection/${souvenir.item_id}`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    collected: isCollected
+                })
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error("Save failed");
+        }
+
+    } catch (error) {
+        this.checked = !isCollected;
+        alert("Could not save collection status. Please try again.");
+    }
+});
+
             grid.appendChild(card);
         });
 
