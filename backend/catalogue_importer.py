@@ -1,6 +1,5 @@
 
 import requests
-
 from database import get_database
 
 HEROES_URL = (
@@ -22,11 +21,11 @@ def import_heroes():
 
     rows = []
 
-    for hero in heroes.values():
+    for hero in heroes:
         image_path = hero.get("img", "")
 
         image_url = (
-            STEAM_IMAGE_BASE + image_path.rstrip("?")
+            STEAM_IMAGE_BASE + image_path
             if image_path else None
         )
 
