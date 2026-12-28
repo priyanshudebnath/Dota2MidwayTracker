@@ -212,5 +212,4 @@ def heroes_page():
 
 @app.get("/team")
 def team_page():
-    return FileResponse(BASE_DIR / "static" / "team.htm
-    l")
+    return FileResponse(BASE_DIR / "static" / "team.html")
