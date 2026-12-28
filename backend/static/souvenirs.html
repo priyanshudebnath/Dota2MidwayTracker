@@ -260,6 +260,46 @@
     font-size: 11px;
 }
 
+.collection-progress {
+    background: #1b1b22;
+    border: 1px solid #34343e;
+    border-radius: 12px;
+    padding: 14px;
+    margin: 16px 0;
+}
+
+.progress-heading,
+.progress-details {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.progress-heading {
+    color: #e6b65c;
+    margin-bottom: 12px;
+}
+
+.progress-track {
+    height: 9px;
+    background: #34343e;
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    width: 0%;
+    background: #e6b65c;
+    border-radius: 20px;
+    transition: width 0.3s;
+}
+
+.progress-details {
+    color: #aaa;
+    font-size: 12px;
+    margin-top: 9px;
+}
     </style>
 </head>
 
@@ -310,6 +350,22 @@
 
     <h2 class="section-title">ALL SOUVENIRS</h2>
 
+<section class="collection-progress">
+    <div class="progress-heading">
+        <span>Collection Progress</span>
+        <strong id="collectionCount">0 / 186</strong>
+    </div>
+
+    <div class="progress-track">
+        <div class="progress-fill" id="collectionBar"></div>
+    </div>
+
+    <div class="progress-details">
+        <span id="collectedCount">0 Collected</span>
+        <span id="missingCount">186 Missing</span>
+    </div>
+</section>
+    
 <section class="souvenir-grid" id="souvenirGrid">
     <p>Loading souvenirs...</p>
 </section>
@@ -334,7 +390,30 @@ const collectionData = await collectionResponse.json();
 const collectedIds = new Set(
     collectionData.collected_ids.map(Number)
 );
-        const heroFilter = document.getElementById("heroFilter");
+
+        
+function updateCollectionProgress() {
+    const total = collectionData.total;
+    const collected = collectedIds.size;
+    const missing = total - collected;
+    const percentage = total ? (collected / total) * 100 : 0;
+
+    document.getElementById("collectionCount").textContent =
+        `${collected} / ${total}`;
+
+    document.getElementById("collectedCount").textContent =
+        `${collected} Collected`;
+
+    document.getElementById("missingCount").textContent =
+        `${missing} Missing`;
+
+    document.getElementById("collectionBar").style.width =
+        `${percentage}%`;
+}
+
+updateCollectionProgress();
+
+const heroFilter = document.getElementById("heroFilter");
 
 const uniqueHeroes = new Map();
 
@@ -408,6 +487,13 @@ checkbox.addEventListener("change", async function () {
         if (!response.ok) {
             throw new Error("Save failed");
         }
+        if (isCollected) {
+    collectedIds.add(Number(souvenir.item_id));
+} else {
+    collectedIds.delete(Number(souvenir.item_id));
+}
+
+updateCollectionProgress();
 
     } catch (error) {
         this.checked = !isCollected;
