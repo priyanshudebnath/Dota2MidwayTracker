@@ -199,3 +199,8 @@ def import_souvenir_images(
 def matches_page():
     return FileResponse(BASE_DIR / "static" / "matches.html"
                        )
+
+@app.get("/souvenirs")
+def souvenirs_page():
+    return FileResponse(BASE_DIR / "static" / "souvenirs.html"
+                       )
