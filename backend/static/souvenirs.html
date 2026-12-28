@@ -328,6 +328,12 @@ async function loadSouvenirs() {
         }
 
         const data = await response.json();
+        const collectionResponse = await fetch("/api/collection");
+const collectionData = await collectionResponse.json();
+
+const collectedIds = new Set(
+    collectionData.collected_ids.map(Number)
+);
         const heroFilter = document.getElementById("heroFilter");
 
 const uniqueHeroes = new Map();
