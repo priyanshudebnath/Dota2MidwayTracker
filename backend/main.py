@@ -5,7 +5,7 @@ import logging
 
 from fastapi import FastAPI, Header, HTTPException
 from database import get_database
-from catalogue_importer import import_heroes
+from catalogue_importer import import_heroes, import_items
 
 app = FastAPI(
     title="Midway Tracker API",
@@ -73,4 +73,29 @@ def import_hero_catalogue(
         raise HTTPException(
             status_code=500,
             detail="Hero catalogue import failed. Check Render logs."
+        )
+
+@app.post("/api/admin/import/items")
+def import_item_catalogue(
+    x_admin_key: str = Header(default="")
+):
+    expected_key = os.getenv("ADMIN_IMPORT_KEY", "")
+
+    if not expected_key or not secrets.compare_digest(
+        x_admin_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin key"
+        )
+
+    try:
+        return import_items()
+
+    except Exception:
+        logging.exception("Item catalogue import failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Item catalogue import failed. Check Render logs."
         )
