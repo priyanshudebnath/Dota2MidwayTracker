@@ -266,3 +266,25 @@ def get_souvenirs():
         "total": len(result),
         "souvenirs": result
     }
+
+@app.get("/api/collection")
+def get_collection():
+    db = get_database()
+
+    records = db.table("souvenir_collection").select(
+        "item_id,collected,collected_at"
+    ).execute().data
+
+    collected_ids = [
+        record["item_id"]
+        for record in records
+        if record["collected"]
+    ]
+
+    return {
+        "total": len(records),
+        "collected": len(collected_ids),
+        "missing": len(records) - len(collected_ids),
+        "collected_ids": collected_ids
+ 
+    }
