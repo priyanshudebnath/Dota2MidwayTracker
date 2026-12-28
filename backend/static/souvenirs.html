@@ -339,13 +339,15 @@ async function loadSouvenirs() {
                 : `<div class="souvenir-placeholder">Artwork unavailable</div>`;
 
             const heroes = souvenir.heroes
-                .map(hero => hero.display_name)
-                .join(", ");
+    .map(hero => `<span class="hero-tag">${hero.display_name}</span>`)
+    .join("");
 
             card.innerHTML = `
                 ${image}
                 <h3>${souvenir.display_name || "Unknown Souvenir"}</h3>
-                <p>${heroes || "Hero association unavailable"}</p>
+           <div class="hero-tags">
+    ${heroes || '<span class="hero-tag">No hero data</span>'}
+</div>
             `;
 
             grid.appendChild(card);
