@@ -257,6 +257,52 @@
 </section>
 
 </main>
+    
+<script>
+async function loadSouvenirs() {
+    const grid = document.getElementById("souvenirGrid");
+
+    try {
+        const response = await fetch("/api/souvenirs");
+
+        if (!response.ok) {
+            throw new Error("Could not load souvenirs");
+        }
+
+        const data = await response.json();
+
+        grid.innerHTML = "";
+
+        data.souvenirs.forEach(souvenir => {
+            const card = document.createElement("div");
+            card.className = "souvenir-card";
+
+            const image = souvenir.image_url
+                ? `<img src="${souvenir.image_url}" alt="${souvenir.display_name || "Souvenir"}" loading="lazy">`
+                : `<div class="souvenir-placeholder">Artwork unavailable</div>`;
+
+            const heroes = souvenir.heroes
+                .map(hero => hero.display_name)
+                .join(", ");
+
+            card.innerHTML = `
+                ${image}
+                <h3>${souvenir.display_name || "Unknown Souvenir"}</h3>
+                <p>${heroes || "Hero association unavailable"}</p>
+            `;
+
+            grid.appendChild(card);
+        });
+
+    } catch (error) {
+        grid.innerHTML = "<p>Unable to load souvenirs. Please refresh.</p>";
+        console.error(error);
+    }
+}
+
+loadSouvenirs();
+</script>
+
 
 </body>
 </html>
