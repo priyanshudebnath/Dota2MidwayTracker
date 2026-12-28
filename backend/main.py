@@ -19,12 +19,6 @@ from catalogue_importer import (
 )
 from datetime import datetime, timezone
 
-db.table("souvenir_collection").update({
-    "collected": collected,
-    "collected_at": datetime.now(timezone.utc).isoformat() if collected else None,
-    "updated_at": datetime.now(timezone.utc).isoformat()
-}).eq("item_id", item_id).execute()
-
 app = FastAPI(
     title="Midway Tracker API",
     description="Dota 2 Midway of Madness tracker",
@@ -310,8 +304,8 @@ def update_collection(item_id: int, collected: bool = Body(..., embed=True)):
 
     db.table("souvenir_collection").update({
         "collected": collected,
-        "collected_at": "now()" if collected else None,
-        "updated_at": "now()"
+        "collected_at": datetime.now(timezone.utc).isoformat() if collected else None,
+        "updated_at": datetime.now(timezone.utc).isoformat()
     }).eq("item_id", item_id).execute()
 
     return {
