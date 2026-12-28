@@ -262,3 +262,146 @@ def import_dark_carnival_souvenirs():
         "missing_item_ids": len(missing_ids),
         "missing_id_names": missing_ids
     }
+
+def import_souvenir_hero_pools():
+    import re
+
+    url = (
+        "https://raw.githubusercontent.com/"
+        "SteamTracking/GameTracking-Dota2/master/"
+        "game/dota/pak01_dir/scripts/"
+        "dark_carnival_game_mode_item_pool.vdata"
+    )
+
+    response = requests.get(url, timeout=30)
+    response.raise_for_status()
+    content = response.text
+
+    db = get_database()
+
+    # Find every hero definition and its complete block.
+    hero_blocks = []
+
+    for match in re.finditer(
+        r'm_sHeroName\s*=\s*"(npc_dota_hero_[^"]+)"',
+        content
+    ):
+        hero_name = match.group(1)
+        start = content.rfind("{", 0, match.start())
+
+        depth = 0
+        end = None
+
+        for i in range(start, len(content)):
+            if content[i] == "{":
+                depth += 1
+            elif content[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    end = i + 1
+                    break
+
+        if end is not None:
+            hero_blocks.append(
+                (hero_name, content[start:end])
+            )
+
+    # Load existing heroes and souvenirs from Supabase.
+    heroes_result = (
+        db.table("hero_catalog")
+        .select("hero_id, internal_name")
+        .execute()
+    )
+
+    items_result = (
+        db.table("souvenir_catalog")
+        .select("item_id")
+        .execute()
+    )
+
+    hero_ids = {
+        row["internal_name"]: row["hero_id"]
+        for row in heroes_result.data
+    }
+
+    # Resolve souvenir internal names through item_catalog.
+    item_result = (
+        db.table("item_catalog")
+        .select("item_id, internal_name")
+        .execute()
+    )
+
+    souvenir_ids = {
+        row["internal_name"]: row["item_id"]
+        for row in item_result.data
+        if row["item_id"] in {
+            item["item_id"] for item in items_result.data
+        }
+    }
+
+    associations = []
+    missing_heroes = set()
+    missing_items = set()
+
+    pool_patterns = {
+        "souvenir": r'm_Souvenirs\s*=\s*\{\s*m_vecItemNames\s*=\s*\[(.*?)\]',
+        "flex": r'm_FlexSouvenirPool\s*=\s*\{\s*m_vecItemNames\s*=\s*\[(.*?)\]'
+    }
+
+    for hero_name, block in hero_blocks:
+        hero_id = hero_ids.get(hero_name)
+
+        if hero_id is None:
+            missing_heroes.add(hero_name)
+            continue
+
+        for pool_type, pattern in pool_patterns.items():
+            pool = re.search(pattern, block, re.DOTALL)
+
+            if not pool:
+                continue
+
+            item_names = re.findall(
+                r'"(item_dark_carnival_relic_[^"]+)"',
+                pool.group(1)
+            )
+
+            for item_name in item_names:
+                item_id = souvenir_ids.get(item_name)
+
+                if item_id is None:
+                    missing_items.add(item_name)
+                    continue
+
+                associations.append({
+                    "item_id": item_id,
+                    "hero_id": hero_id,
+                    "pool_type": pool_type,
+                    "source": "Valve GameTracking-Dota2"
+                })
+
+    # Remove previous imports from this same source.
+    db.table("souvenir_heroes").delete().eq(
+        "source", "Valve GameTracking-Dota2"
+    ).execute()
+
+    # Insert in batches.
+    imported = 0
+
+    for start in range(0, len(associations), 500):
+        batch = associations[start:start + 500]
+
+        db.table("souvenir_heroes").upsert(
+            batch,
+            on_conflict="item_id,hero_id"
+        ).execute()
+
+        imported += len(batch)
+
+    return {
+        "status": "success",
+        "heroes_processed": len(hero_blocks),
+        "associations_imported": imported,
+        "missing_heroes": sorted(missing_heroes),
+        "missing_souvenirs": sorted(missing_items)
+    }
