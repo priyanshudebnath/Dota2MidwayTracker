@@ -354,6 +354,9 @@ heroFilter.innerHTML = '<option value="">All Heroes</option>';
         data.souvenirs.forEach(souvenir => {
             const card = document.createElement("div");
             card.className = "souvenir-card";
+            card.dataset.heroIds = souvenir.heroes
+    .map(hero => hero.hero_id)
+    .join(",");
 
             const image = souvenir.image_url
                 ? `<img src="${souvenir.image_url}" alt="${souvenir.display_name || "Souvenir"}" loading="lazy">`
@@ -380,21 +383,33 @@ heroFilter.innerHTML = '<option value="">All Heroes</option>';
     }
 }
 
-    const searchInput = document.getElementById("souvenirSearch");
+    
+const searchInput = document.getElementById("souvenirSearch");
+const heroFilter = document.getElementById("heroFilter");
 
-searchInput.addEventListener("input", function () {
-    const query = this.value.toLowerCase();
+function applyFilters() {
+    const query = searchInput.value.toLowerCase();
+    const selectedHero = heroFilter.value;
 
     document.querySelectorAll(".souvenir-card").forEach(card => {
         const name = card.querySelector("h3").textContent.toLowerCase();
         const heroes = card.querySelector(".hero-tags").textContent.toLowerCase();
 
+        const matchesSearch =
+            name.includes(query) || heroes.includes(query);
+
+        const matchesHero =
+            !selectedHero ||
+            card.dataset.heroIds.split(",").includes(selectedHero);
+
         card.style.display =
-            name.includes(query) || heroes.includes(query)
-                ? ""
-                : "none";
+            matchesSearch && matchesHero ? "" : "none";
     });
-});
+}
+
+searchInput.addEventListener("input", applyFilters);
+heroFilter.addEventListener("change", applyFilters);
+
     
 loadSouvenirs();
 </script>
