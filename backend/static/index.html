@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#101014">
+
     <title>Midway Tracker</title>
 
     <style>
@@ -20,69 +21,242 @@
         }
 
         header {
-            padding: 20px;
-            border-bottom: 1px solid #292930;
+            background: #18181e;
+            border-bottom: 1px solid #303039;
+            padding: 18px 22px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
 
         .logo {
-            font-size: 22px;
+            font-size: 21px;
             font-weight: bold;
-            color: #f0b44d;
+            letter-spacing: 1px;
+            color: #e6b65c;
+        }
+
+        .tagline {
+            font-size: 12px;
+            color: #9999a5;
         }
 
         main {
-            padding: 30px 20px;
-            max-width: 900px;
+            max-width: 1050px;
             margin: auto;
+            padding: 25px 18px;
         }
 
         .welcome {
-            background: #1b1b23;
-            border: 1px solid #33333d;
+            padding: 28px;
+            background: linear-gradient(135deg, #29221a, #19191f);
+            border: 1px solid #51402a;
             border-radius: 14px;
-            padding: 24px;
         }
 
-        h1 {
-            margin-top: 0;
+        .welcome h1 {
+            margin: 0 0 10px;
             font-size: 28px;
         }
 
-        .subtitle {
-            color: #aaaab5;
+        .welcome p {
+            color: #b8b5b0;
             line-height: 1.6;
+            margin-bottom: 0;
         }
 
-        .status {
-            display: inline-block;
-            margin-top: 16px;
-            padding: 8px 12px;
-            background: #263b2d;
-            color: #8be0a1;
-            border-radius: 20px;
+        .section-title {
+            margin: 30px 0 15px;
+            font-size: 16px;
+            color: #e6b65c;
+            letter-spacing: 1px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .stat-card {
+            background: #1b1b22;
+            border: 1px solid #34343e;
+            padding: 20px;
+            border-radius: 12px;
+        }
+
+        .stat-number {
+            font-size: 28px;
+            font-weight: bold;
+            color: #e6b65c;
+        }
+
+        .stat-label {
+            color: #a6a6b0;
             font-size: 13px;
+            margin-top: 7px;
+        }
+
+        .navigation {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .nav-card {
+            background: #1b1b22;
+            border: 1px solid #34343e;
+            border-radius: 12px;
+            padding: 20px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .nav-card:hover {
+            border-color: #b68b43;
+            background: #25232a;
+        }
+
+        .nav-icon {
+            font-size: 25px;
+            margin-bottom: 12px;
+        }
+
+        .nav-title {
+            font-size: 15px;
+            font-weight: bold;
+        }
+
+        .nav-description {
+            color: #9999a5;
+            font-size: 12px;
+            margin-top: 7px;
+            line-height: 1.5;
+        }
+
+        .recent {
+            background: #1b1b22;
+            border: 1px solid #34343e;
+            border-radius: 12px;
+            padding: 22px;
+            color: #9999a5;
+            font-size: 13px;
+            text-align: center;
+        }
+
+        footer {
+            text-align: center;
+            padding: 30px 15px;
+            color: #777780;
+            font-size: 12px;
+        }
+
+        @media (min-width: 650px) {
+            .stats {
+                grid-template-columns: repeat(4, 1fr);
+            }
+
+            .navigation {
+                grid-template-columns: repeat(4, 1fr);
+            }
         }
     </style>
 </head>
 
 <body>
-    <header>
+
+<header>
+    <div>
         <div class="logo">MIDWAY TRACKER</div>
-    </header>
+        <div class="tagline">DARK CARNIVAL COMPANION</div>
+    </div>
+</header>
 
-    <main>
-        <section class="welcome">
-            <h1>Dark Carnival Awaits</h1>
+<main>
 
-            <p class="subtitle">
-                Track your Midway of Madness runs,
-                heroes, souvenirs and victories.
-            </p>
+    <section class="welcome">
+        <h1>Dark Carnival Awaits</h1>
+        <p>
+            Your personal Midway of Madness companion.
+            Track your runs, victories, heroes and souvenirs.
+        </p>
+    </section>
 
-            <div class="status">
-                Tracker is under construction
+    <h2 class="section-title">YOUR PROGRESS</h2>
+
+    <section class="stats">
+
+        <div class="stat-card">
+            <div class="stat-number">--</div>
+            <div class="stat-label">Total Midway Runs</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-number">--</div>
+            <div class="stat-label">Successful Clears</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-number">186</div>
+            <div class="stat-label">Souvenirs Available</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-number">128</div>
+            <div class="stat-label">Heroes Available</div>
+        </div>
+
+    </section>
+
+    <h2 class="section-title">EXPLORE</h2>
+
+    <section class="navigation">
+
+        <div class="nav-card">
+            <div class="nav-icon">⚔️</div>
+            <div class="nav-title">Match History</div>
+            <div class="nav-description">
+                View your Midway runs and match details.
             </div>
-        </section>
-    </main>
+        </div>
+
+        <div class="nav-card">
+            <div class="nav-icon">🎁</div>
+            <div class="nav-title">Souvenir Collection</div>
+            <div class="nav-description">
+                Browse souvenirs and track your collection.
+            </div>
+        </div>
+
+        <div class="nav-card">
+            <div class="nav-icon">🦸</div>
+            <div class="nav-title">Hero Statistics</div>
+            <div class="nav-description">
+                Explore hero usage and performance.
+            </div>
+        </div>
+
+        <div class="nav-card">
+            <div class="nav-icon">👥</div>
+            <div class="nav-title">Team Statistics</div>
+            <div class="nav-description">
+                Discover teammate combinations and trends.
+            </div>
+        </div>
+
+    </section>
+
+    <h2 class="section-title">RECENT ACTIVITY</h2>
+
+    <section class="recent">
+        Your recent Midway matches will appear here.
+    </section>
+
+</main>
+
+<footer>
+    MIDWAY TRACKER · DARK CARNIVAL
+</footer>
+
 </body>
 </html>
