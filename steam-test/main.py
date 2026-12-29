@@ -794,24 +794,19 @@ async def inspect_routing_gc():
         import pysteam.protocol as protocol
 
         header = protocol.CMsgProtoBufHeader
-
-        field = header.DESCRIPTOR.fields_by_name.get("routing_gc")
-
-        if field is None:
-            return {
-                "status": "success",
-                "routing_gc": "not found"
-            }
+        field = header.DESCRIPTOR.fields_by_name["routing_gc"]
 
         return {
             "status": "success",
-            "name": field.name,
-            "number": field.number,
-            "type": field.type,
-            "message_type": (
-                field.message_type.full_name
-                if field.message_type else None
-            )
+            "nested_message": field.message_type.full_name,
+            "fields": [
+                {
+                    "name": item.name,
+                    "number": item.number,
+                    "type": item.type
+                }
+                for item in field.message_type.fields
+            ]
         }
 
     except Exception as exc:
