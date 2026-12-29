@@ -122,6 +122,9 @@
             border-radius: 20px;
             border: 1px solid #454550;
             color: #c4c4ce;
+            cursor: pointer;
+            user-select: none;
+            pointer-events: auto;
             font-size: 12px;
         }
 
@@ -545,17 +548,15 @@ function applyFilters() {
 }
 
 document.querySelectorAll(".filters .filter").forEach(button => {
-    button.addEventListener("click", function () {
-        document.querySelectorAll(".filters .filter").forEach(item => {
-            item.classList.remove("active");
-        });
-
-        this.classList.add("active");
+    button.onclick = function () {
         activeCollectionFilter = this.dataset.filter;
 
-        applyFilters();
-    });
+        document.querySelectorAll(".filters .filter").forEach(item => {
+            item.classList.toggle("active", item === this);
+        });
 
+        applyFilters();
+    };
 });
     
 searchInput.addEventListener("input", applyFilters);
