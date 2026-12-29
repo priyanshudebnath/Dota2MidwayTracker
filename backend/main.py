@@ -542,7 +542,7 @@ def test_steam_history_page(
         params={
             "key": os.getenv("STEAM_API_KEY"),
             "account_id": os.getenv("STEAM32_ID"),
-            "start_at_match_id": 9151290827,
+            "start_at_match_id": 9111635716,
             "matches_requested": 100
         },
         timeout=30
