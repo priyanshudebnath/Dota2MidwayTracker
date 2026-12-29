@@ -751,3 +751,40 @@ async def inspect_games_played():
         "status": "success",
         "results": results
     }
+
+@app.get("/inspect-decoder")
+async def inspect_decoder():
+    import inspect
+    import pysteam.protocol as protocol
+
+    results = {}
+
+    for name in [
+        "decode_packet",
+        "peek_packet_type",
+        "CMsgProtoBufHeader"
+    ]:
+        try:
+            obj = getattr(protocol, name)
+
+            if inspect.isclass(obj):
+                results[name] = {
+                    "fields": [
+                        {
+                            "name": field.name,
+                            "number": field.number,
+                            "type": field.type
+                        }
+                        for field in obj.DESCRIPTOR.fields
+                    ]
+                }
+            else:
+                results[name] = inspect.getsource(obj)
+
+        except Exception as exc:
+            results[name] = str(exc)
+
+    return {
+        "status": "success",
+        "results": results
+    }
