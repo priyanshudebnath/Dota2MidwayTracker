@@ -411,6 +411,7 @@ async def inspect_playing():
 
     return results
 
+
 @app.get("/test-dota-gc")
 async def test_dota_gc():
     import struct
@@ -423,17 +424,28 @@ async def test_dota_gc():
 
     results = {
         "steam_connection": "connected",
-        "socket_connected": steam_client._ws is not None,
-        "receiver_running": (
-            steam_client._receiver is not None
-            and not steam_client._receiver.done()
-        ),
         "steps": [],
         "incoming_packets": []
     }
 
     try:
-        # Step 1: Tell Steam that Dota 2 is running.
+        # Step 1: Clear old login events.
+        cleared = 0
+
+        while not steam_client._events.empty():
+            try:
+                steam_client._events.get_nowait()
+                cleared += 1
+            except asyncio.QueueEmpty:
+                break
+
+        results["steps"].append({
+            "step": "Clear old Steam events",
+            "status": "success",
+            "events_cleared": cleared
+        })
+
+        # Step 2: Tell Steam Dota 2 is running.
         games_played_payload = (
             b"\x0a\x09\x11" + struct.pack("<Q", 570)
         )
@@ -445,14 +457,13 @@ async def test_dota_gc():
 
         results["steps"].append({
             "step": "ClientGamesPlayed",
-            "status": "sent",
-            "payload": games_played_payload.hex()
+            "status": "sent"
         })
 
-        # Step 2: Listen for incoming CM packets.
-        for attempt in range(5):
+        # Step 3: Wait for new incoming events.
+        for attempt in range(10):
             try:
-                packet = await steam_client.recv_packet(timeout=5)
+                packet = await steam_client.recv_packet(timeout=3)
 
                 results["incoming_packets"].append({
                     "attempt": attempt + 1,
@@ -463,33 +474,24 @@ async def test_dota_gc():
 
             except Exception as exc:
                 results["steps"].append({
-                    "step": "Receive CM packet",
+                    "step": "Waiting for new packet",
                     "attempt": attempt + 1,
                     "error": type(exc).__name__,
                     "details": str(exc)
                 })
                 break
 
-        # Step 3: Check whether the receiver is still alive.
-        receiver = steam_client._receiver
-
-        results["receiver_after_test"] = {
-            "socket_connected": steam_client._ws is not None,
-            "receiver_exists": receiver is not None,
-            "receiver_running": (
-                receiver is not None and not receiver.done()
-            ),
-            "receiver_error": (
-                str(receiver.exception())
-                if receiver is not None
-                and receiver.done()
-                and not receiver.cancelled()
-                else None
-            )
-        }
-
         results["packets_received"] = len(
             results["incoming_packets"]
+        )
+
+        results["socket_connected"] = (
+            steam_client._ws is not None
+        )
+
+        results["receiver_running"] = (
+            steam_client._receiver is not None
+            and not steam_client._receiver.done()
         )
 
         return {
@@ -504,7 +506,6 @@ async def test_dota_gc():
             "details": str(exc),
             "results": results
         }
-
 
 @app.get("/inspect-dispatch")
 async def inspect_dispatch():
