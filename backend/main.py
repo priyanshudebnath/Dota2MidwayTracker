@@ -437,7 +437,7 @@ def test_steam_sequence(
         "https://api.steampowered.com/IDOTA2Match_570/GetMatchHistoryBySequenceNum/v1/",
         params={
             "key": os.getenv("STEAM_API_KEY"),
-            "start_at_match_seq_num": 7705564555,
+            "start_at_match_seq_num": 7590875933,
             "matches_requested": 10
         },
         timeout=30
