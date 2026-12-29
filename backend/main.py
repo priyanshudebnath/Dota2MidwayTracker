@@ -11,6 +11,8 @@ from fastapi import Body
 from fastapi import FastAPI, Header, HTTPException
 from database import get_database
 import requests
+import bz2
+
 from catalogue_importer import (
     import_heroes,
     import_items,
@@ -637,3 +639,78 @@ def test_steam_history_page(
             for m in matches[:10]
         ]
     }
+@app.get("/api/admin/test-replay-metadata")
+def test_replay_metadata(
+    match_id: int,
+    x_admin_key: str = Header(default="")
+):
+    expected_key = os.getenv("ADMIN_IMPORT_KEY", "")
+
+    if not expected_key or not secrets.compare_digest(
+        x_admin_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin key"
+        )
+
+    try:
+        db = get_database()
+
+        match_result = db.table("matches").select(
+            "match_id, raw_data"
+        ).eq(
+            "match_id", match_id
+        ).execute()
+
+        if not match_result.data:
+            raise HTTPException(
+                status_code=404,
+                detail="Match not found"
+            )
+
+        match = match_result.data[0]["raw_data"]
+
+        replay_response = requests.get(
+            f"https://api.opendota.com/api/replays/{match_id}",
+            timeout=30
+        )
+        replay_response.raise_for_status()
+
+        replay_info = replay_response.json()
+
+        cluster = replay_info.get("cluster")
+        salt = replay_info.get("replay_salt")
+
+        if cluster is None or salt is None:
+            raise ValueError("Replay cluster or salt unavailable")
+
+        url = (
+            f"https://replay{cluster}.valve.net/570/"
+            f"{match_id}_{salt}.meta.bz2"
+        )
+
+        response = requests.get(url, timeout=60)
+        response.raise_for_status()
+
+        raw = bz2.decompress(response.content)
+
+        return {
+            "status": "success",
+            "match_id": match_id,
+            "metadata_url": url,
+            "compressed_bytes": len(response.content),
+            "decompressed_bytes": len(raw),
+            "metadata_hex_preview": raw[:128].hex()
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        logging.exception("Replay metadata test failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Replay metadata test failed. Check Render logs."
+        )
