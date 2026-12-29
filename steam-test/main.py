@@ -84,6 +84,7 @@ def home():
                 background: #292929;
                 border-radius: 6px;
                 white-space: pre-wrap;
+                overflow-wrap: anywhere;
             }
         </style>
     </head>
@@ -119,13 +120,16 @@ def home():
             function headers() {
                 return {
                     "Content-Type": "application/json",
-                    "X-Test-Secret": document.getElementById("secret").value
+                    "X-Test-Secret":
+                        document.getElementById("secret").value
                 };
             }
 
             async function startLogin() {
-                const username = document.getElementById("username").value;
-                const password = document.getElementById("password").value;
+                const username =
+                    document.getElementById("username").value;
+                const password =
+                    document.getElementById("password").value;
 
                 if (!username || !password) {
                     alert("Enter your Steam username and password.");
@@ -138,42 +142,55 @@ def home():
                 document.getElementById("guardSection").style.display =
                     "none";
 
-                const response = await fetch("/api/login/start", {
-                    method: "POST",
-                    headers: headers(),
-                    body: JSON.stringify({username, password})
-                });
+                try {
+                    const response = await fetch("/api/login/start", {
+                        method: "POST",
+                        headers: headers(),
+                        body: JSON.stringify({username, password})
+                    });
 
-                const result = await response.json();
+                    const result = await response.json();
 
-                if (!response.ok) {
+                    if (!response.ok) {
+                        document.getElementById("status").textContent =
+                            result.detail || "Login could not start.";
+                        return;
+                    }
+
+                    document.getElementById("password").value = "";
+                    pollStatus();
+
+                } catch (error) {
                     document.getElementById("status").textContent =
-                        result.detail || "Login could not start.";
-                    return;
+                        "Request failed: " + error.message;
                 }
-
-                document.getElementById("password").value = "";
-                pollStatus();
             }
 
             async function submitCode() {
-                const code = document.getElementById("guardCode").value;
+                const code =
+                    document.getElementById("guardCode").value;
 
-                const response = await fetch("/api/login/guard", {
-                    method: "POST",
-                    headers: headers(),
-                    body: JSON.stringify({code})
-                });
+                try {
+                    const response = await fetch("/api/login/guard", {
+                        method: "POST",
+                        headers: headers(),
+                        body: JSON.stringify({code})
+                    });
 
-                const result = await response.json();
+                    const result = await response.json();
 
-                document.getElementById("status").textContent =
-                    result.message || result.detail || "Code submitted.";
+                    document.getElementById("status").textContent =
+                        result.message || result.detail || "Code submitted.";
 
-                if (response.ok) {
-                    document.getElementById("guardCode").value = "";
-                    document.getElementById("guardSection").style.display =
-                        "none";
+                    if (response.ok) {
+                        document.getElementById("guardCode").value = "";
+                        document.getElementById("guardSection").style.display =
+                            "none";
+                    }
+
+                } catch (error) {
+                    document.getElementById("status").textContent =
+                        "Request failed: " + error.message;
                 }
             }
 
@@ -191,7 +208,7 @@ def home():
 
                         if (!response.ok) {
                             document.getElementById("status").textContent =
-                                "Could not read login status.";
+                                result.detail || "Status request failed.";
                             break;
                         }
 
@@ -210,11 +227,13 @@ def home():
                             break;
                         }
 
-                        await new Promise(resolve => setTimeout(resolve, 2000));
+                        await new Promise(
+                            resolve => setTimeout(resolve, 2000)
+                        );
 
                     } catch (error) {
                         document.getElementById("status").textContent =
-                            "Connection error.";
+                            "Connection error: " + error.message;
                         break;
                     }
                 }
@@ -232,6 +251,7 @@ async def perform_login(username, password):
     global guard_future
 
     client = SteamClient()
+    stage = "Creating Steam client"
 
     try:
         login_state.update({
@@ -241,6 +261,8 @@ async def perform_login(username, password):
             "account_name": None
         })
 
+        stage = "Starting Steam authentication"
+
         session = await client.auth.begin_credentials(
             username,
             password,
@@ -248,24 +270,20 @@ async def perform_login(username, password):
             device_name="Midway Tracker Test"
         )
 
+        stage = "Checking Steam authentication"
+
         tokens = await session.poll()
 
         if tokens is None:
             if 2 not in session.allowed_confirmations:
-                login_state.update({
-                    "status": "failed",
-                    "message": (
-                        "Steam did not offer an email code challenge. "
-                        "Available confirmation types: "
-                        + str(session.allowed_confirmations)
-                    )
-                })
-                await client.aclose()
-                return
+                raise RuntimeError(
+                    "Email code not offered. Available methods: "
+                    + str(session.allowed_confirmations)
+                )
 
             login_state.update({
                 "status": "awaiting_guard",
-                "message": "Waiting for your Steam Guard email code."
+                "message": "Waiting for Steam Guard email code."
             })
 
             guard_future = asyncio.get_running_loop().create_future()
@@ -275,16 +293,22 @@ async def perform_login(username, password):
                 timeout=180
             )
 
+            stage = "Submitting Steam Guard code"
+
             await session.submit_guard_code(
                 code,
                 code_type=2
             )
 
+            stage = "Waiting for Steam authentication"
+
             tokens = await session.wait_for_tokens(timeout=180)
+
+        stage = "Establishing Steam client session"
 
         login_state.update({
             "status": "connecting",
-            "message": "Steam authentication received. Establishing session..."
+            "message": "Authentication received. Connecting..."
         })
 
         await client.logon(
@@ -302,19 +326,20 @@ async def perform_login(username, password):
             "account_name": tokens.account_name or username
         })
 
-    except asyncio.TimeoutError:
-        login_state.update({
-            "status": "failed",
-            "message": "Steam Guard or login timed out."
-        })
-        await client.aclose()
-
     except Exception as exc:
         login_state.update({
             "status": "failed",
-            "message": "Login failed: " + type(exc).__name__
+            "message": (
+                "Failed during: " + stage
+                + "\nError: " + type(exc).__name__
+                + "\nDetails: " + str(exc)
+            )
         })
-        await client.aclose()
+
+        try:
+            await client.aclose()
+        except Exception:
+            pass
 
     finally:
         guard_future = None
