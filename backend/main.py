@@ -640,6 +640,7 @@ def test_steam_history_page(
         ]
     }
 
+
 @app.get("/api/admin/test-replay-metadata")
 def test_replay_metadata(
     match_id: int,
@@ -665,25 +666,21 @@ def test_replay_metadata(
         ).execute()
 
         if not match_result.data:
-            raise HTTPException(
-                status_code=404,
-                detail="Match not found"
-            )
+            raise ValueError("Match not found in database")
 
-        match = match_result.data[0]["raw_data"]
-
-        # Fetch replay information using match_id as a query parameter.
         replay_response = requests.get(
             "https://api.opendota.com/api/replays",
             params={"match_id": match_id},
             timeout=30
         )
-        replay_response.raise_for_status()
 
+        replay_response.raise_for_status()
         replay_data = replay_response.json()
 
         if not replay_data:
-            raise ValueError("No replay information found")
+            raise ValueError(
+                "OpenDota returned no replay information"
+            )
 
         replay_info = (
             replay_data[0]
@@ -695,9 +692,11 @@ def test_replay_metadata(
         salt = replay_info.get("replay_salt")
 
         if cluster is None or salt is None:
-            raise ValueError(
-                "Replay cluster or salt unavailable"
-            )
+            return {
+                "status": "failed",
+                "stage": "replay_information",
+                "replay_response": replay_info
+            }
 
         url = (
             f"https://replay{cluster}.valve.net/570/"
@@ -705,26 +704,31 @@ def test_replay_metadata(
         )
 
         response = requests.get(url, timeout=60)
-        response.raise_for_status()
+
+        if not response.ok:
+            return {
+                "status": "failed",
+                "stage": "metadata_download",
+                "http_status": response.status_code,
+                "metadata_url": url
+            }
 
         raw = bz2.decompress(response.content)
 
         return {
             "status": "success",
             "match_id": match_id,
-            "metadata_url": url,
+            "cluster": cluster,
             "compressed_bytes": len(response.content),
             "decompressed_bytes": len(raw),
             "metadata_hex_preview": raw[:128].hex()
         }
 
-    except HTTPException:
-        raise
-
-    except Exception:
+    except Exception as exc:
         logging.exception("Replay metadata test failed")
 
-        raise HTTPException(
-            status_code=500,
-            detail="Replay metadata test failed. Check Render logs."
-        )
+        return {
+            "status": "failed",
+            "error_type": type(exc).__name__,
+            "error": str(exc)
+        }
