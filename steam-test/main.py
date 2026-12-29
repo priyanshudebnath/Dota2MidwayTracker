@@ -788,3 +788,24 @@ async def inspect_decoder():
         "status": "success",
         "results": results
     }
+@app.get("/inspect-routing-gc")
+async def inspect_routing_gc():
+    import inspect
+    from pysteam.proto.steammessages_base_pb2 import CMsgProtoBufHeader
+
+    field = CMsgProtoBufHeader.DESCRIPTOR.fields_by_name.get("routing_gc")
+
+    if field is None:
+        return {"status": "not_found"}
+
+    return {
+        "status": "success",
+        "name": field.name,
+        "number": field.number,
+        "type": field.type,
+        "message_type": (
+            field.message_type.full_name
+            if field.message_type else None
+        ),
+        "source": inspect.getsource(CMsgProtoBufHeader.__class__)
+    }
