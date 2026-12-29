@@ -437,3 +437,65 @@ def test_steam_history(
             for match in matches[:5]
         ]
     }
+@app.get("/api/admin/test-steam-sequence")
+def test_steam_sequence(
+    x_admin_key: str = Header(default="")
+):
+    expected_key = os.getenv("ADMIN_IMPORT_KEY", "")
+
+    if not expected_key or not secrets.compare_digest(
+        x_admin_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin key"
+        )
+
+    response = requests.get(
+        "https://api.steampowered.com/IDOTA2Match_570/GetMatchHistoryBySequenceNum/v1/",
+        params={
+            "key": os.getenv("STEAM_API_KEY"),
+            "start_at_match_seq_num": 7705564555,
+            "matches_requested": 1
+        },
+        timeout=30
+    )
+
+    response.raise_for_status()
+
+    result = response.json().get("result", {})
+    matches = result.get("matches", [])
+
+    if not matches:
+        return {
+            "status": "success",
+            "matches_returned": 0,
+            "result_keys": list(result.keys())
+        }
+
+    match = matches[0]
+    players = match.get("players", [])
+
+    return {
+        "status": "success",
+        "matches_returned": len(matches),
+        "match_id": match.get("match_id"),
+        "match_seq_num": match.get("match_seq_num"),
+        "game_mode": match.get("game_mode"),
+        "lobby_type": match.get("lobby_type"),
+        "duration": match.get("duration"),
+        "radiant_win": match.get("radiant_win"),
+        "player_count": len(players),
+        "player_fields": (
+            list(players[0].keys()) if players else []
+        ),
+        "players": [
+            {
+                "player_slot": p.get("player_slot"),
+                "hero_id": p.get("hero_id"),
+                "item_0": p.get("item_0"),
+                "item_neutral": p.get("item_neutral")
+            }
+            for p in players
+        ]
+    }
