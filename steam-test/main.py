@@ -1,7 +1,6 @@
 
 import importlib
 import inspect
-import sys
 
 from fastapi import FastAPI
 from pysteam import SteamClient
@@ -14,7 +13,54 @@ app = FastAPI(
 
 @app.get("/")
 def home():
-    return {"status": "online", "service": "Midway Steam Test"}
+    return {
+        "status": "online",
+        "service": "Midway Steam Test"
+    }
+
+
+@app.get("/inspect-session")
+def inspect_session():
+    module = importlib.import_module("pysteam.accounts.auth")
+
+    class_names = [
+        "AuthSession",
+        "AuthTokens",
+        "GuardChallenge",
+        "LoginResult"
+    ]
+
+    results = {}
+
+    for class_name in class_names:
+        cls = getattr(module, class_name, None)
+
+        if cls is None:
+            results[class_name] = "Not found in this module"
+            continue
+
+        methods = {}
+
+        for name, member in inspect.getmembers(cls):
+            if name.startswith("_"):
+                continue
+
+            if callable(member):
+                try:
+                    methods[name] = str(inspect.signature(member))
+                except Exception:
+                    methods[name] = "Signature unavailable"
+
+        results[class_name] = {
+            "module": cls.__module__,
+            "annotations": getattr(cls, "__annotations__", {}),
+            "methods": methods
+        }
+
+    return {
+        "status": "success",
+        "classes": results
+    }
 
 
 @app.get("/inspect-auth")
@@ -24,65 +70,12 @@ async def inspect_auth():
     try:
         return {
             "status": "success",
-            "client_methods": {
-                name: str(inspect.signature(getattr(client, name)))
-                for name in [
-                    "login_auto", "login_saved", "logon",
-                    "send_gc", "recv_gc", "aclose"
-                ]
-            },
-            "auth_methods": {
-                name: str(inspect.signature(getattr(client.auth, name)))
-                for name in ["begin_credentials", "begin_qr"]
-            }
+            "login_auto": str(
+                inspect.signature(client.login_auto)
+            ),
+            "begin_credentials": str(
+                inspect.signature(client.auth.begin_credentials)
+            )
         }
     finally:
         await client.aclose()
-
-
-@app.get("/inspect-auth-models")
-def inspect_auth_models():
-    targets = [
-        "pysteam.accounts.auth",
-        "pysteam.accounts.credentials",
-        "pysteam.accounts.guard",
-        "pysteam.accounts.vault"
-    ]
-
-    results = {}
-
-    for module_name in targets:
-        try:
-            module = importlib.import_module(module_name)
-            classes = {}
-
-            for name, obj in inspect.getmembers(module, inspect.isclass):
-                if name in [
-                    "LoginCredentials",
-                    "LoginResult",
-                    "GuardChallenge",
-                    "EncryptedFileCredentialStore",
-                    "CredentialStore"
-                ]:
-                    try:
-                        signature = str(inspect.signature(obj))
-                    except Exception:
-                        signature = "Unavailable"
-
-                    classes[name] = {
-                        "module": obj.__module__,
-                        "signature": signature,
-                        "annotations": getattr(obj, "__annotations__", {})
-                    }
-
-            results[module_name] = classes
-
-        except Exception as exc:
-            results[module_name] = {
-                "error": str(exc)
-            }
-
-    return {
-        "status": "success",
-        "models": results
-    }
