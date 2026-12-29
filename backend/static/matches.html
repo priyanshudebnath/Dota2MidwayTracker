@@ -240,14 +240,27 @@
 
 </main>
 
+
 <script>
 let allMatches = [];
 let currentFilter = "all";
 
+let heroMap = {};
+let itemMap = {};
+
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
+}
+
 function formatDuration(seconds) {
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = seconds % 60;
-
     return minutes + "m " + remainingSeconds + "s";
 }
 
@@ -264,6 +277,144 @@ function formatDate(timestamp) {
             minute: "2-digit"
         }
     );
+}
+
+function getItem(itemId) {
+    return itemMap[Number(itemId)] || null;
+}
+
+function renderInventory(inventory) {
+    if (!inventory || typeof inventory !== "object") {
+        return `<div class="detail-label">Inventory unavailable</div>`;
+    }
+
+    const slots = [
+        ["Main Inventory", [
+            "item_0", "item_1", "item_2",
+            "item_3", "item_4", "item_5"
+        ]],
+        ["Backpack", [
+            "backpack_0", "backpack_1", "backpack_2"
+        ]],
+        ["Neutral Slot", ["item_neutral"]]
+    ];
+
+    return slots.map(([section, keys]) => {
+        const contents = keys.map(key => {
+            const id = Number(inventory[key] || 0);
+
+            if (!id) {
+                return `
+                    <div class="inventory-slot empty-slot">
+                        <span>Empty</span>
+                    </div>
+                `;
+            }
+
+            const item = getItem(id);
+
+            if (!item) {
+                return `
+                    <div class="inventory-slot">
+                        <span>${id}</span>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="inventory-slot"
+                     title="${escapeHTML(item.display_name)}">
+                    ${item.image_url
+                        ? `<img src="${escapeHTML(item.image_url)}"
+                               alt="${escapeHTML(item.display_name)}"
+                               onerror="this.style.display='none'">`
+                        : ""}
+                    <span>${escapeHTML(item.display_name)}</span>
+                </div>
+            `;
+        }).join("");
+
+        return `
+            <div class="inventory-section">
+                <div class="detail-label">${section}</div>
+                <div class="inventory-grid">${contents}</div>
+            </div>
+        `;
+    }).join("");
+}
+
+function renderPlayers(match) {
+    const players = match.players || [];
+
+    const rawPlayers = match.raw_data?.players || [];
+
+    const rawPlayerMap = {};
+
+    rawPlayers.forEach(player => {
+        rawPlayerMap[player.player_slot] = player;
+    });
+
+    if (!players.length) {
+        return `<div class="empty">Player details unavailable.</div>`;
+    }
+
+    return players.map(player => {
+        const raw = rawPlayerMap[player.player_slot] || {};
+
+        const hero = heroMap[Number(player.hero_id)];
+
+        const heroName = hero
+            ? hero.display_name
+            : "Unknown Hero";
+
+        const playerName = raw.personaname ||
+            (player.account_id ? "Player" : "Anonymous Player");
+
+        const accountId = player.account_id ||
+            raw.account_id ||
+            null;
+
+        const inventory = player.inventory || {};
+
+        const hasActivator = player.has_activator === true;
+
+        return `
+            <div class="player-detail">
+
+                <div class="player-heading">
+
+                    ${hero?.image_url
+                        ? `<img class="hero-portrait"
+                               src="${escapeHTML(hero.image_url)}"
+                               alt="${escapeHTML(heroName)}"
+                               onerror="this.style.display='none'">`
+                        : ""}
+
+                    <div class="player-info">
+                        <strong>${escapeHTML(playerName)}</strong>
+                        <div class="detail-label">
+                            ${escapeHTML(heroName)}
+                        </div>
+                        <div class="detail-label">
+                            Account ID: ${accountId
+                                ? escapeHTML(accountId)
+                                : "Hidden"}
+                        </div>
+                    </div>
+
+                    <div class="activator-status ${hasActivator ? "present" : "missing"}">
+                        ${hasActivator
+                            ? "✓ Activator"
+                            : "✕ No Activator"}
+                    </div>
+
+                </div>
+
+                ${renderInventory(inventory)}
+
+            </div>
+        `;
+    }).join("");
 }
 
 function renderMatches() {
@@ -299,7 +450,7 @@ function renderMatches() {
 
                 <div class="match-top">
                     <div class="match-id">
-                        Match #${match.match_id}
+                        Match #${escapeHTML(match.match_id)}
                     </div>
 
                     <div class="result ${won ? "" : "loss"}">
@@ -336,6 +487,15 @@ function renderMatches() {
                     </div>
 
                 </div>
+
+                <details class="match-expanded">
+                    <summary>View Players & Inventory</summary>
+
+                    <div class="players-container">
+                        ${renderPlayers(match)}
+                    </div>
+                </details>
+
             </div>
         `;
     }).join("");
@@ -345,19 +505,42 @@ async function loadMatches() {
     const container = document.getElementById("matchesList");
 
     try {
-        const response = await fetch("/api/matches");
+        const [matchResponse, heroResponse, itemResponse] =
+            await Promise.all([
+                fetch("/api/matches"),
+                fetch("/api/heroes"),
+                fetch("/api/items")
+            ]);
 
-        if (!response.ok) {
-            throw new Error("Could not load match history");
+        if (!matchResponse.ok ||
+            !heroResponse.ok ||
+            !itemResponse.ok) {
+            throw new Error("Could not load tracker data");
         }
 
-        const data = await response.json();
+        const [matchData, heroData, itemData] =
+            await Promise.all([
+                matchResponse.json(),
+                heroResponse.json(),
+                itemResponse.json()
+            ]);
 
-        allMatches = data.matches || [];
+        allMatches = matchData.matches || [];
+
+        heroMap = {};
+        (heroData.heroes || []).forEach(hero => {
+            heroMap[Number(hero.hero_id)] = hero;
+        });
+
+        itemMap = {};
+        (itemData.items || []).forEach(item => {
+            itemMap[Number(item.item_id)] = item;
+        });
 
         const total = allMatches.length;
         const clears = allMatches.filter(match => match.is_clear).length;
         const defeats = total - clears;
+
         const rate = total > 0
             ? ((clears / total) * 100).toFixed(1)
             : "0.0";
@@ -398,6 +581,7 @@ document.querySelectorAll(".filter").forEach(button => {
 
 loadMatches();
 </script>
+
 
 </body>
 </html>
