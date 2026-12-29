@@ -330,3 +330,19 @@ def get_dashboard():
         "clears": clears
  
     }
+@app.get("/api/matches")
+def get_midway_matches():
+    db = get_database()
+
+    matches = db.table("matches").select(
+        "*"
+    ).eq(
+        "qualifies_as_midway", True
+    ).order(
+        "start_time", desc=True
+    ).execute()
+
+    return {
+        "total": len(matches.data),
+        "matches": matches.data
+    }
