@@ -284,75 +284,69 @@ function getItem(itemId) {
 }
 
 
+
 function renderInventory(inventory) {
     if (!inventory || typeof inventory !== "object") {
         return "";
     }
 
-    const mainSlots = [
+    const keys = [
         "item_0", "item_1", "item_2",
         "item_3", "item_4", "item_5",
         "backpack_0", "backpack_1", "backpack_2"
     ];
 
-    const grid = mainSlots.map(key => {
-        const id = Number(inventory[key] || 0);
-        const item = id ? getItem(id) : null;
+    const populatedItems = keys
+        .map(key => getItem(Number(inventory[key] || 0)))
+        .filter(item => item && item.image_url);
 
-        if (!id || !item || !item.image_url) {
-            return `<div style="min-width:0;aspect-ratio:1;"></div>`;
-        }
-
-        return `
-            <div title="${escapeHTML(item.display_name)}"
-                 style="min-width:0;aspect-ratio:1;">
-                <img
-                    src="${escapeHTML(item.image_url)}"
-                    alt="${escapeHTML(item.display_name)}"
-                    style="width:100%;height:100%;object-fit:contain;border-radius:6px;"
-                    onerror="this.style.display='none'"
-                >
-            </div>
-        `;
-    }).join("");
+    const itemGrid = populatedItems.map(item => `
+        <div title="${escapeHTML(item.display_name)}"
+             style="width:100%;aspect-ratio:1;">
+            <img
+                src="${escapeHTML(item.image_url)}"
+                alt="${escapeHTML(item.display_name)}"
+                style="width:100%;height:100%;object-fit:contain;border-radius:5px;"
+                onerror="this.parentElement.style.display='none'"
+            >
+        </div>
+    `).join("");
 
     const neutralId = Number(inventory.item_neutral || 0);
     const neutralItem = neutralId ? getItem(neutralId) : null;
 
     return `
         <div class="inventory-section">
-            <div class="detail-label">Inventory & Backpack</div>
+            <div class="detail-label">Inventory</div>
 
             <div style="
                 display:grid;
-                grid-template-columns:repeat(3,minmax(0,1fr));
-                gap:8px;
-                max-width:240px;
+                grid-template-columns:repeat(3,48px);
+                gap:5px;
+                margin-top:7px;
             ">
-                ${grid}
+                ${itemGrid || '<span class="detail-label">No items</span>'}
             </div>
 
             ${neutralItem && neutralItem.image_url ? `
-                <div class="detail-label" style="margin-top:12px;">
+                <div class="detail-label" style="margin-top:9px;">
                     Neutral Item
                 </div>
-                <div style="width:64px;height:64px;">
-                    <img
-                        src="${escapeHTML(neutralItem.image_url)}"
-                        alt="${escapeHTML(neutralItem.display_name)}"
-                        title="${escapeHTML(neutralItem.display_name)}"
-                        style="width:100%;height:100%;object-fit:contain;border-radius:6px;"
-                    >
-                </div>
+                <img
+                    src="${escapeHTML(neutralItem.image_url)}"
+                    title="${escapeHTML(neutralItem.display_name)}"
+                    style="width:48px;height:48px;object-fit:contain;"
+                >
             ` : ""}
         </div>
     `;
 }
 
 
+
+
 function renderPlayers(match) {
     const players = match.players || [];
-
     const rawPlayers = match.raw_data?.players || [];
 
     const rawPlayerMap = {};
@@ -365,62 +359,84 @@ function renderPlayers(match) {
         return `<div class="empty">Player details unavailable.</div>`;
     }
 
-    return players.map(player => {
-        const raw = rawPlayerMap[player.player_slot] || {};
+    return `
+        <div style="
+            display:grid;
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            gap:12px;
+        ">
+            ${players.map(player => {
+                const raw = rawPlayerMap[player.player_slot] || {};
+                const hero = heroMap[Number(player.hero_id)];
 
-        const hero = heroMap[Number(player.hero_id)];
+                const heroName = hero
+                    ? hero.display_name
+                    : "Unknown Hero";
 
-        const heroName = hero
-            ? hero.display_name
-            : "Unknown Hero";
+                const playerName = raw.personaname || "Player";
 
-        const playerName = raw.personaname || "Player";
+                const accountId = player.account_id ||
+                    raw.account_id || null;
 
-        const accountId = player.account_id ||
-            raw.account_id ||
-            null;
+                const hasActivator = player.has_activator === true;
 
-        const inventory = player.inventory || {};
+                return `
+                    <div class="player-detail" style="
+                        min-width:0;
+                        padding:10px;
+                        border:1px solid rgba(255,255,255,0.1);
+                        border-radius:9px;
+                    ">
 
-        const hasActivator = player.has_activator === true;
+                        <div class="player-heading" style="
+                            display:flex;
+                            align-items:center;
+                            gap:8px;
+                        ">
+                            ${hero?.image_url ? `
+                                <img
+                                    class="hero-portrait"
+                                    src="${escapeHTML(hero.image_url)}"
+                                    alt="${escapeHTML(heroName)}"
+                                    style="width:48px;height:64px;object-fit:cover;"
+                                >
+                            ` : ""}
 
-        return `
-            <div class="player-detail">
-
-                <div class="player-heading">
-
-                    ${hero?.image_url
-                        ? `<img class="hero-portrait"
-                               src="${escapeHTML(hero.image_url)}"
-                               alt="${escapeHTML(heroName)}"
-                               onerror="this.style.display='none'">`
-                        : ""}
-
-                    <div class="player-info">
-                        <strong>${escapeHTML(playerName)}</strong>
-                        <div class="detail-label">
-                            ${escapeHTML(heroName)}
+                            <div class="player-info" style="min-width:0;">
+                                <strong>${escapeHTML(playerName)}</strong>
+                                <div class="detail-label">
+                                    ${escapeHTML(heroName)}
+                                </div>
+                                <div class="detail-label">
+                                    ID: ${accountId
+                                        ? escapeHTML(accountId)
+                                        : "Hidden"}
+                                </div>
+                            </div>
                         </div>
-                        <div class="detail-label">
-                            Account ID: ${accountId
-                                ? escapeHTML(accountId)
-                                : "Hidden"}
+
+                        <div class="activator-status ${
+                            hasActivator ? "present" : "missing"
+                        }" style="margin-top:8px;">
+                            ${hasActivator
+                                ? "✓ Activator"
+                                : "✕ No Activator"}
                         </div>
+
+                        ${renderInventory(player.inventory || {})}
+
+                        <div class="souvenir-player-list" style="margin-top:12px;">
+                            <div class="detail-label">Souvenirs Earned</div>
+                            <div class="detail-label">
+                                Reward data not available yet
+                            </div>
+                        </div>
+
                     </div>
-
-                    <div class="activator-status ${hasActivator ? "present" : "missing"}">
-                        ${hasActivator
-                            ? "✓ Activator"
-                            : "✕ No Activator"}
-                    </div>
-
-                </div>
-
-                ${renderInventory(inventory)}
-
-            </div>
-        `;
-    }).join("");
+                `;
+            }).join("")}
+        </div>
+    `;
 }
 
 function renderMatches() {
