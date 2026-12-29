@@ -231,9 +231,23 @@ def get_heroes():
     return {
         "total": len(heroes.data or []),
         "heroes": heroes.data or []
-  
     }
     
+@app.get("/api/items")
+def get_items():
+    db = get_database()
+
+    items = db.table("item_catalog").select(
+        "item_id, internal_name, display_name, category, image_url"
+    ).order(
+        "display_name"
+    ).execute()
+
+    return {
+        "total": len(items.data or []),
+        "items": items.data or []
+    }
+
 @app.get("/api/souvenirs")
 def get_souvenirs():
     db = get_database()
