@@ -672,13 +672,22 @@ def test_replay_metadata(
         match = match_result.data[0]["raw_data"]
 
         replay_response = requests.get(
-            f"https://api.opendota.com/api/replays/{match_id}",
-            timeout=30
-        )
-        replay_response.raise_for_status()
+    "https://api.opendota.com/api/replays",
+    params={"match_id": match_id},
+    timeout=30
+)
+replay_response.raise_for_status()
 
-        replay_info = replay_response.json()
+replay_data = replay_response.json()
 
+if not replay_data:
+    raise ValueError("No replay information found")
+
+replay_info = (
+    replay_data[0]
+    if isinstance(replay_data, list)
+    else replay_data
+)
         cluster = replay_info.get("cluster")
         salt = replay_info.get("replay_salt")
 
