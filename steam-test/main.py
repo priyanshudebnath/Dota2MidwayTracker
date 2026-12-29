@@ -1,8 +1,6 @@
 
 import importlib
-import importlib.metadata
 import inspect
-import pkgutil
 import sys
 
 from fastapi import FastAPI
@@ -14,58 +12,9 @@ app = FastAPI(
 )
 
 
-def get_signature(obj, name):
-    try:
-        method = getattr(obj, name)
-        return str(inspect.signature(method))
-    except Exception as exc:
-        return f"Unavailable: {exc}"
-
-
 @app.get("/")
 def home():
-    return {
-        "status": "online",
-        "service": "Midway Steam Test"
-    }
-
-
-@app.get("/test-sdk")
-def test_sdk():
-    return {
-        "status": "success",
-        "package": "pysteam-sdk",
-        "version": importlib.metadata.version("pysteam-sdk"),
-        "python_version": sys.version
-    }
-
-
-@app.get("/inspect-sdk")
-def inspect_sdk():
-    try:
-        package = importlib.import_module("pysteam")
-
-        modules = sorted(
-            module.name
-            for module in pkgutil.walk_packages(
-                package.__path__,
-                package.__name__ + "."
-            )
-        )
-
-        return {
-            "status": "success",
-            "package": "pysteam",
-            "client_class": str(SteamClient),
-            "constructor": str(inspect.signature(SteamClient)),
-            "modules": modules
-        }
-
-    except Exception as exc:
-        return {
-            "status": "failed",
-            "error": str(exc)
-        }
+    return {"status": "online", "service": "Midway Steam Test"}
 
 
 @app.get("/inspect-auth")
@@ -73,44 +22,67 @@ async def inspect_auth():
     client = SteamClient()
 
     try:
-        auth = client.auth
-
-        client_methods = [
-            "connect",
-            "login_auto",
-            "login_saved",
-            "login_anonymous",
-            "logon",
-            "send_gc",
-            "recv_gc",
-            "aclose"
-        ]
-
-        auth_methods = [
-            "begin_credentials",
-            "begin_qr"
-        ]
-
         return {
             "status": "success",
-            "client_type": str(type(client)),
-            "auth_type": str(type(auth)),
             "client_methods": {
-                name: get_signature(client, name)
-                for name in client_methods
+                name: str(inspect.signature(getattr(client, name)))
+                for name in [
+                    "login_auto", "login_saved", "logon",
+                    "send_gc", "recv_gc", "aclose"
+                ]
             },
             "auth_methods": {
-                name: get_signature(auth, name)
-                for name in auth_methods
+                name: str(inspect.signature(getattr(client.auth, name)))
+                for name in ["begin_credentials", "begin_qr"]
             }
         }
-
-    except Exception as exc:
-        return {
-            "status": "failed",
-            "error_type": type(exc).__name__,
-            "error": str(exc)
-        }
-
     finally:
         await client.aclose()
+
+
+@app.get("/inspect-auth-models")
+def inspect_auth_models():
+    targets = [
+        "pysteam.accounts.auth",
+        "pysteam.accounts.credentials",
+        "pysteam.accounts.guard",
+        "pysteam.accounts.vault"
+    ]
+
+    results = {}
+
+    for module_name in targets:
+        try:
+            module = importlib.import_module(module_name)
+            classes = {}
+
+            for name, obj in inspect.getmembers(module, inspect.isclass):
+                if name in [
+                    "LoginCredentials",
+                    "LoginResult",
+                    "GuardChallenge",
+                    "EncryptedFileCredentialStore",
+                    "CredentialStore"
+                ]:
+                    try:
+                        signature = str(inspect.signature(obj))
+                    except Exception:
+                        signature = "Unavailable"
+
+                    classes[name] = {
+                        "module": obj.__module__,
+                        "signature": signature,
+                        "annotations": getattr(obj, "__annotations__", {})
+                    }
+
+            results[module_name] = classes
+
+        except Exception as exc:
+            results[module_name] = {
+                "error": str(exc)
+            }
+
+    return {
+        "status": "success",
+        "models": results
+    }
