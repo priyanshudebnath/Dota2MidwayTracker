@@ -421,12 +421,13 @@ async def test_dota_gc():
             "message": "Steam account is not connected. Sign in first."
         }
 
-    try:
-        # Step 1: Tell Steam we are playing Dota 2.
-        # CMsgClientGamesPlayed:
-        # games_played = 1
-        # GamePlayed.game_id = 570 (fixed64)
+    results = {
+        "steam_connection": "connected",
+        "steps": []
+    }
 
+    try:
+        # Step 1: Tell Steam that Dota 2 is running.
         games_played_payload = (
             b"\x0a\x09\x11" + struct.pack("<Q", 570)
         )
@@ -436,12 +437,16 @@ async def test_dota_gc():
             games_played_payload
         )
 
-        # Step 2: Give Steam time to establish the Dota GC connection.
+        results["steps"].append({
+            "step": "ClientGamesPlayed",
+            "status": "sent",
+            "payload": games_played_payload.hex()
+        })
+
+        # Step 2: Wait for Steam to establish the GC connection.
         await asyncio.sleep(5)
 
         # Step 3: Send Dota ClientHello.
-        # Field 7 = engine
-        # Value 1 = Source 2
         hello_payload = b"\x38\x01"
 
         await steam_client.send_gc(
@@ -450,37 +455,48 @@ async def test_dota_gc():
             hello_payload
         )
 
-        # Step 4: Wait for GC responses.
-        messages = []
+        results["steps"].append({
+            "step": "Dota ClientHello",
+            "status": "sent",
+            "message_type": 4006
+        })
 
-        for _ in range(5):
+        # Step 4: Receive GC responses without hiding errors.
+        responses = []
+
+        for attempt in range(3):
             try:
-                response = await steam_client.recv_gc(timeout=3)
+                response = await steam_client.recv_gc(timeout=5)
 
-                messages.append({
+                responses.append({
+                    "appid": response.appid,
                     "raw_message_type": response.msgtype,
                     "message_type": response.msgtype & 0x7FFFFFFF,
-                    "appid": response.appid,
                     "payload_length": len(response.payload),
-                    "payload_preview": response.payload[:40].hex()
+                    "payload_preview": response.payload[:60].hex()
                 })
 
-                if (response.msgtype & 0x7FFFFFFF) == 4004:
-                    break
-
-            except Exception:
+            except Exception as exc:
+                results["steps"].append({
+                    "step": "Receive GC response",
+                    "attempt": attempt + 1,
+                    "error": type(exc).__name__,
+                    "details": str(exc)
+                })
                 break
+
+        results["responses"] = responses
+        results["responses_received"] = len(responses)
 
         return {
             "status": "success",
-            "message": "Dota GC handshake messages sent.",
-            "responses_received": len(messages),
-            "messages": messages
+            "results": results
         }
 
     except Exception as exc:
         return {
             "status": "failed",
             "error": type(exc).__name__,
-            "details": str(exc)
+            "details": str(exc),
+            "results": results
         }
