@@ -188,27 +188,27 @@
 
     <section class="stats">
 
-        <div class="stat-card">
-            <div class="stat-number">--</div>
-            <div class="stat-label">Total Midway Runs</div>
-        </div>
+    <div class="stat-card">
+        <div class="stat-number" id="totalRunsStat">0</div>
+        <div class="stat-label">Total Midway Runs</div>
+    </div>
 
-        <div class="stat-card">
-            <div class="stat-number">--</div>
-            <div class="stat-label">Successful Clears</div>
-        </div>
+    <div class="stat-card">
+        <div class="stat-number" id="clearsStat">0</div>
+        <div class="stat-label">Successful Clears</div>
+    </div>
 
-<div class="stat-card">
-    <div class="stat-number" id="souvenirStat">0 / 186</div>
-    <div class="stat-label">Souvenirs Collected</div>
-</div>
+    <div class="stat-card">
+        <div class="stat-number" id="souvenirStat">0 / 186</div>
+        <div class="stat-label">Souvenirs Collected</div>
+    </div>
 
-        <div class="stat-card">
-            <div class="stat-number">128</div>
-            <div class="stat-label">Heroes Available</div>
-        </div>
+    <div class="stat-card">
+        <div class="stat-number">128</div>
+        <div class="stat-label">Heroes Available</div>
+    </div>
 
-    </section>
+</section>
 
     <h2 class="section-title">EXPLORE</h2>
 
@@ -262,16 +262,32 @@
 <script>
 async function loadDashboardStats() {
     try {
-        const response = await fetch("/api/collection");
+        // Load souvenir collection stats
+        const collectionResponse = await fetch("/api/collection");
 
-        if (!response.ok) {
+        if (!collectionResponse.ok) {
             throw new Error("Could not load collection");
         }
 
-        const data = await response.json();
+        const collectionData = await collectionResponse.json();
 
         document.getElementById("souvenirStat").textContent =
-            `${data.collected} / ${data.total}`;
+            `${collectionData.collected} / ${collectionData.total}`;
+
+        // Load Midway match stats
+        const matchResponse = await fetch("/api/dashboard");
+
+        if (!matchResponse.ok) {
+            throw new Error("Could not load match statistics");
+        }
+
+        const matchData = await matchResponse.json();
+
+        document.getElementById("totalRunsStat").textContent =
+            matchData.total_runs;
+
+        document.getElementById("clearsStat").textContent =
+            matchData.clears;
 
     } catch (error) {
         console.error("Dashboard stats error:", error);
