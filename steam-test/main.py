@@ -351,18 +351,31 @@ async def inspect_auth():
 @app.get("/inspect-gc")
 async def inspect_gc():
     import inspect
-    import pysteam.client as client_module
+    import traceback
 
     results = {}
 
-    for name in ["send_gc", "recv_gc"]:
-        try:
-            method = getattr(SteamClient, name)
-            results[name] = inspect.getsource(method)
-        except Exception as exc:
-            results[name] = str(exc)
+    try:
+        results["sdk_version"] = "pysteam-sdk 0.1.0a0"
 
-    results["client_module"] = client_module.__file__
+        for name in ["send_gc", "recv_gc"]:
+            try:
+                method = getattr(SteamClient, name)
+                results[name] = inspect.getsource(method)
+            except Exception as exc:
+                results[name] = (
+                    type(exc).__name__ + ": " + str(exc)
+                )
 
-    return re
-    sults
+        return {
+            "status": "success",
+            "results": results
+        }
+
+    except Exception as exc:
+        return {
+            "status": "failed",
+            "error": type(exc).__name__,
+            "details": str(exc),
+            "traceback": traceback.format_exc()
+        }
