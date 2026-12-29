@@ -635,3 +635,31 @@ async def inspect_encoder():
         )
   
     }
+
+@app.get("/inspect-gc-routing")
+async def inspect_gc_routing():
+    import inspect
+    import pysteam.client as client_module
+
+    gc_class = client_module.CMsgGCClient
+    header_class = client_module.CMsgProtoBufHeader
+
+    return {
+        "status": "success",
+        "send_gc_source": inspect.getsource(
+            client_module.SteamClient.send_gc
+        ),
+        "client_to_gc_emsg": (
+            client_module.emsg.k_EMsgClientToGC
+        ),
+        "gc_message_module": gc_class.__module__,
+        "gc_message_fields": [
+            {
+                "name": field.name,
+                "number": field.number,
+                "type": field.type
+            }
+            for field in gc_class.DESCRIPTOR.fields
+        ],
+        "header_module": header_class.__module__
+    }
