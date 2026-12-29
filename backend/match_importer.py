@@ -181,7 +181,7 @@ def import_midway_matches():
 
         time.sleep(0.25)
 
-    mode_lobby_counts = {}
+mode_lobby_counts = {}
 
 for row in recent_matches:
     key = f"{row.get('game_mode')}|{row.get('lobby_type')}"
