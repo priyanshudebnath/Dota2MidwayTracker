@@ -71,10 +71,7 @@ def import_midway_matches():
 
     headers = {"Accept": "application/json"}
 
-    params = {
-    "limit": MATCH_LIMIT,
-    "significant": 0 
-    }
+    params = {"limit": MATCH_LIMIT,"significant": 0}
 
     api_key = os.getenv("OPENDOTA_API_KEY")
 
