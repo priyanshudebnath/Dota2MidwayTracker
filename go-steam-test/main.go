@@ -2,14 +2,22 @@
 package main
 
 import (
+	"context"
+	"crypto/subtle"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"strings"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	dota2 "github.com/paralin/go-dota2"
 	"github.com/paralin/go-steam"
+	"github.com/paralin/go-steam/protocol/protobuf/unified"
 	"github.com/sirupsen/logrus"
 )
 
@@ -18,31 +26,324 @@ var dotaClient *dota2.Dota2
 
 var connected atomic.Bool
 var loggedOn atomic.Bool
+var authBusy atomic.Bool
 
-func healthHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
+var stateMu sync.RWMutex
+var authStatus = "starting"
+var authMessage = "Starting Steam service"
+var authError = ""
+var guardCodeChannel chan string
 
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"status":           "online",
-		"steam_connected":  connected.Load(),
-		"steam_logged_on":  loggedOn.Load(),
+func setStatus(status, message, err string) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+
+	authStatus = status
+	authMessage = message
+	authError = err
+}
+
+func getStatus() map[string]interface{} {
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+
+	return map[string]interface{}{
+		"status":          "online",
+		"steam_connected": connected.Load(),
+		"steam_logged_on": loggedOn.Load(),
 		"dota_registered": dotaClient != nil,
+		"auth_status":     authStatus,
+		"message":         authMessage,
+		"error":           authError,
+	}
+}
+
+func requireSecret(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		secret := os.Getenv("STEAM_TEST_SECRET")
+		user, password, ok := r.BasicAuth()
+
+		if secret == "" || !ok || user != "admin" ||
+			subtle.ConstantTimeCompare([]byte(password), []byte(secret)) != 1 {
+			w.Header().Set("WWW-Authenticate", `Basic realm="Midway Steam Test"`)
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+
+		w.Header().Set("Cache-Control", "no-store")
+		next(w, r)
+	}
+}
+
+func homeHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+	fmt.Fprint(w, `<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Midway Steam Login</title>
+<style>
+body {
+	font-family: Arial, sans-serif;
+	background: #171717;
+	color: #eee;
+	max-width: 500px;
+	margin: 35px auto;
+	padding: 20px;
+}
+section {
+	background: #242424;
+	padding: 20px;
+	border-radius: 10px;
+	margin-bottom: 20px;
+}
+input, button {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 13px;
+	margin-top: 10px;
+	border-radius: 6px;
+	border: 1px solid #555;
+	font-size: 16px;
+}
+input { background: #111; color: white; }
+button {
+	background: #c99b42;
+	color: #111;
+	font-weight: bold;
+	border: 0;
+}
+pre {
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+</style>
+</head>
+<body>
+<h2>Midway Steam Test</h2>
+
+<section>
+<h3>Steam login</h3>
+<form method="POST" action="/login">
+<input name="username" placeholder="Steam account login name" required>
+<input name="password" type="password" placeholder="Steam password" required>
+<button type="submit">Start Steam login</button>
+</form>
+</section>
+
+<section>
+<h3>Steam Guard</h3>
+<p>Enter the email verification code when Steam requests it.</p>
+<form method="POST" action="/guard-code">
+<input name="code" placeholder="Steam Guard email code" required>
+<button type="submit">Submit verification code</button>
+</form>
+</section>
+
+<section>
+<h3>Connection status</h3>
+<pre id="status">Loading...</pre>
+<button onclick="refreshStatus()">Refresh status</button>
+</section>
+
+<script>
+async function refreshStatus() {
+	try {
+		const response = await fetch('/status');
+		const data = await response.json();
+		document.getElementById('status').textContent =
+			JSON.stringify(data, null, 2);
+	} catch (error) {
+		document.getElementById('status').textContent =
+			'Unable to read status';
+	}
+}
+refreshStatus();
+setInterval(refreshStatus, 4000);
+</script>
+</body>
+</html>`)
+}
+
+func statusHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(getStatus())
+}
+
+func loginHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if !connected.Load() {
+		http.Error(w, "Steam CM is not connected yet", http.StatusServiceUnavailable)
+		return
+	}
+
+	if !authBusy.CompareAndSwap(false, true) {
+		http.Error(w, "A login attempt is already running", http.StatusConflict)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		authBusy.Store(false)
+		http.Error(w, "Invalid form", http.StatusBadRequest)
+		return
+	}
+
+	username := strings.TrimSpace(r.FormValue("username"))
+	password := r.FormValue("password")
+
+	if username == "" || password == "" {
+		authBusy.Store(false)
+		http.Error(w, "Username and password are required", http.StatusBadRequest)
+		return
+	}
+
+	codeChannel := make(chan string, 1)
+
+	stateMu.Lock()
+	guardCodeChannel = codeChannel
+	stateMu.Unlock()
+
+	setStatus("authenticating", "Authenticating with Steam", "")
+
+	go performLogin(username, password, codeChannel)
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{
+		"status": "login_started",
+		"message": "Steam login started. Refresh the status below.",
 	})
+}
+
+func performLogin(username, password string, codeChannel chan string) {
+	defer func() {
+		// Do not retain the password after authentication finishes.
+		password = ""
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	details := &steam.LogOnDetails{
+		Username:            username,
+		Password:            password,
+		DeviceFriendlyName:  "Midway Tracker",
+		ShouldRememberPassword: false,
+
+		ConfirmSteamGuard: func(
+			ctx context.Context,
+			confirmations []steam.SteamGuardConfirmation,
+		) (string, unified.EAuthSessionGuardType, error) {
+
+			if len(confirmations) == 0 {
+				return "", 0, errors.New("Steam requested verification but supplied no confirmation details")
+			}
+
+			confirmation := confirmations[0]
+
+			setStatus(
+				"steam_guard_required",
+				"Steam Guard email code required. Check your email.",
+				"",
+			)
+
+			select {
+			case code := <-codeChannel:
+				setStatus("verifying_guard_code", "Verifying Steam Guard code", "")
+				return code, confirmation.Type, nil
+
+			case <-ctx.Done():
+				return "", 0, ctx.Err()
+			}
+		},
+	}
+
+	log.Println("Starting Steam authentication")
+
+	err := steamClient.Auth.LogOn(ctx, details)
+
+	if err != nil {
+		log.Printf("Steam authentication failed: %v", err)
+		authBusy.Store(false)
+		setStatus("login_failed", "Steam authentication failed", err.Error())
+		return
+	}
+
+	setStatus(
+		"login_request_sent",
+		"Authentication accepted. Waiting for Steam login confirmation.",
+		"",
+	)
+
+	log.Println("Steam authentication request completed")
+}
+
+func guardCodeHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form", http.StatusBadRequest)
+		return
+	}
+
+	code := strings.TrimSpace(r.FormValue("code"))
+
+	if code == "" {
+		http.Error(w, "Steam Guard code is required", http.StatusBadRequest)
+		return
+	}
+
+	stateMu.RLock()
+	channel := guardCodeChannel
+	currentStatus := authStatus
+	stateMu.RUnlock()
+
+	if channel == nil || currentStatus != "steam_guard_required" {
+		http.Error(w, "Steam is not currently waiting for a Guard code", http.StatusConflict)
+		return
+	}
+
+	select {
+	case channel <- code:
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{
+			"status": "code_submitted",
+			"message": "Steam Guard code submitted",
+		})
+
+	default:
+		http.Error(w, "A code has already been submitted", http.StatusConflict)
+	}
 }
 
 func main() {
 	log.Println("Starting Midway Go Steam service")
 
+	if os.Getenv("STEAM_TEST_SECRET") == "" {
+		log.Fatal("STEAM_TEST_SECRET environment variable is missing")
+	}
+
 	logger := logrus.New()
 	logger.SetLevel(logrus.InfoLevel)
 
-	// Create Steam client.
 	steamClient = steam.NewClient()
 
-	// Register Dota handler before connecting.
+	// Register Dota before connecting to Steam.
 	dotaClient = dota2.New(steamClient, logger)
 
-	// Consume Steam events continuously.
+	// Always consume Steam events.
 	go func() {
 		for event := range steamClient.Events() {
 			switch e := event.(type) {
@@ -54,16 +355,28 @@ func main() {
 			case *steam.DisconnectedEvent:
 				connected.Store(false)
 				loggedOn.Store(false)
+				authBusy.Store(false)
+				setStatus("disconnected", "Steam disconnected", "")
 				log.Println("Steam disconnected")
 
 			case *steam.LoggedOnEvent:
 				loggedOn.Store(true)
+				authBusy.Store(false)
+				setStatus("logged_in", "Steam login successful", "")
 				log.Println("Steam login successful")
+
+			case *steam.LogOnFailedEvent:
+				loggedOn.Store(false)
+				authBusy.Store(false)
+				log.Printf("Steam login failed: %v", e.Err)
+				setStatus("login_failed", "Steam rejected the login", fmt.Sprint(e.Err))
 
 			case steam.FatalErrorEvent:
 				connected.Store(false)
 				loggedOn.Store(false)
+				authBusy.Store(false)
 				log.Printf("Steam fatal error: %v", e)
+				setStatus("connection_error", "Steam connection error", fmt.Sprint(e))
 
 			case error:
 				log.Printf("Steam error: %v", e)
@@ -74,7 +387,10 @@ func main() {
 		}
 	}()
 
-	http.HandleFunc("/health", healthHandler)
+	http.HandleFunc("/", requireSecret(homeHandler))
+	http.HandleFunc("/status", requireSecret(statusHandler))
+	http.HandleFunc("/login", requireSecret(loginHandler))
+	http.HandleFunc("/guard-code", requireSecret(guardCodeHandler))
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -85,6 +401,5 @@ func main() {
 	steamClient.Connect()
 
 	log.Println("HTTP server listening on port", port)
-
 	log.Fatal(http.ListenAndServe(":"+port, nil))
 }
