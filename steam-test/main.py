@@ -410,3 +410,77 @@ async def inspect_playing():
             results[module_name] = str(exc)
 
     return results
+
+@app.get("/test-dota-gc")
+async def test_dota_gc():
+    import struct
+
+    if steam_client is None or login_state["status"] != "connected":
+        return {
+            "status": "failed",
+            "message": "Steam account is not connected. Sign in first."
+        }
+
+    try:
+        # Step 1: Tell Steam we are playing Dota 2.
+        # CMsgClientGamesPlayed:
+        # games_played = 1
+        # GamePlayed.game_id = 570 (fixed64)
+
+        games_played_payload = (
+            b"\x0a\x09\x11" + struct.pack("<Q", 570)
+        )
+
+        await steam_client.send(
+            742,
+            games_played_payload
+        )
+
+        # Step 2: Give Steam time to establish the Dota GC connection.
+        await asyncio.sleep(5)
+
+        # Step 3: Send Dota ClientHello.
+        # Field 7 = engine
+        # Value 1 = Source 2
+        hello_payload = b"\x38\x01"
+
+        await steam_client.send_gc(
+            570,
+            0x80000000 | 4006,
+            hello_payload
+        )
+
+        # Step 4: Wait for GC responses.
+        messages = []
+
+        for _ in range(5):
+            try:
+                response = await steam_client.recv_gc(timeout=3)
+
+                messages.append({
+                    "raw_message_type": response.msgtype,
+                    "message_type": response.msgtype & 0x7FFFFFFF,
+                    "appid": response.appid,
+                    "payload_length": len(response.payload),
+                    "payload_preview": response.payload[:40].hex()
+                })
+
+                if (response.msgtype & 0x7FFFFFFF) == 4004:
+                    break
+
+            except Exception:
+                break
+
+        return {
+            "status": "success",
+            "message": "Dota GC handshake messages sent.",
+            "responses_received": len(messages),
+            "messages": messages
+        }
+
+    except Exception as exc:
+        return {
+            "status": "failed",
+            "error": type(exc).__name__,
+            "details": str(exc)
+        }
