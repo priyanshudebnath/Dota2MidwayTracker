@@ -313,3 +313,20 @@ def update_collection(item_id: int, collected: bool = Body(..., embed=True)):
         "item_id": item_id,
         "collected": collected
     }
+
+@app.get("/api/dashboard")
+def get_dashboard():
+    db = get_database()
+
+    matches = db.table("matches").select(
+        "match_id,is_clear"
+    ).eq("qualifies_as_midway", True).execute().data
+
+    total_runs = len(matches)
+    clears = sum(1 for match in matches if match["is_clear"])
+
+    return {
+        "total_runs": total_runs,
+        "clears": clears
+ 
+    }
