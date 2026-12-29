@@ -429,3 +429,26 @@ def health():
         "status": "online",
         "steam_connected": steam_client is not None
     }
+
+@app.get("/test-connection")
+async def test_connection():
+    client = SteamClient()
+
+    try:
+        await client.connect()
+
+        return {
+            "status": "success",
+            "message": "Steam CM connection established."
+        }
+
+    except Exception as exc:
+        return {
+            "status": "failed",
+            "error": type(exc).__name__,
+            "details": str(exc)
+        }
+
+    finally:
+        await client.acl
+        ose()
