@@ -423,10 +423,13 @@ async def test_dota_gc():
             "message": "Sign in first."
         }
 
-    results = {"steps": [], "responses": []}
+    results = {
+        "steps": [],
+        "responses": []
+    }
 
     try:
-        # Clear pending events.
+        # Clear old events.
         cleared = 0
         while not steam_client._events.empty():
             try:
@@ -451,51 +454,63 @@ async def test_dota_gc():
 
         await asyncio.sleep(5)
 
-        # Send Dota ClientHello.
-        await steam_client.send_gc(
-            570,
-            0x80000000 | 4006,
-            b"\x38\x01"
-        )
+        # Retry ClientHello and listen between attempts.
+        for attempt in range(1, 4):
+            await steam_client.send_gc(
+                570,
+                0x80000000 | 4006,
+                b"\x38\x01"
+            )
 
-        results["steps"].append({
-            "step": "ClientHello",
-            "status": "sent",
-            "message_type": 4006,
-            "payload": "3801"
-        })
+            results["steps"].append({
+                "step": "ClientHello",
+                "attempt": attempt,
+                "status": "sent"
+            })
 
-        # Wait for GC messages and other incoming packets.
-        for attempt in range(10):
-            try:
-                packet = await steam_client.recv_packet(timeout=3)
+            for _ in range(3):
+                try:
+                    packet = await steam_client.recv_packet(timeout=3)
 
-                entry = {
-                    "emsg": packet.emsg,
-                    "body_length": len(packet.body)
-                }
+                    entry = {
+                        "emsg": packet.emsg,
+                        "body_length": len(packet.body),
+                        "body_preview": packet.body[:100].hex()
+                    }
 
-                if packet.emsg == 5457:
-                    from pysteam.proto.steammessages_clientserver_2_pb2 import CMsgGCClient
+                    if packet.emsg == 5457:
+                        from pysteam.proto.steammessages_clientserver_2_pb2 import CMsgGCClient
 
-                    gc = CMsgGCClient()
-                    gc.ParseFromString(packet.body)
+                        gc = CMsgGCClient()
+                        gc.ParseFromString(packet.body)
 
-                    entry["appid"] = gc.appid
-                    entry["message_type"] = gc.msgtype & 0x7FFFFFFF
-                    entry["payload_length"] = len(gc.payload)
-                    entry["payload_preview"] = gc.payload[:100].hex()
+                        entry["appid"] = gc.appid
+                        entry["message_type"] = gc.msgtype & 0x7FFFFFFF
+                        entry["payload_preview"] = gc.payload[:100].hex()
 
-                results["responses"].append(entry)
+                    results["responses"].append(entry)
 
-            except Exception as exc:
-                results["steps"].append({
-                    "step": "Receive",
-                    "attempt": attempt + 1,
-                    "error": type(exc).__name__,
-                    "details": str(exc)
-                })
-                break
+                    if (
+                        packet.emsg == 5457
+                        and entry.get("message_type") == 4004
+                    ):
+                        results["steps"].append({
+                            "step": "Dota ClientWelcome",
+                            "status": "received"
+                        })
+                        return {
+                            "status": "success",
+                            "results": results
+                        }
+
+                except Exception as exc:
+                    results["steps"].append({
+                        "step": "Receive",
+                        "attempt": attempt,
+                        "error": type(exc).__name__,
+                        "details": str(exc)
+                    })
+                    break
 
         return {
             "status": "success",
