@@ -342,11 +342,11 @@
         </select>
     </div>
 
-    <div class="filters">
-        <div class="filter active">All Souvenirs</div>
-        <div class="filter">Collected</div>
-        <div class="filter">Missing</div>
-    </div>
+<div class="filters">
+    <div class="filter active" data-filter="all">All Souvenirs</div>
+    <div class="filter" data-filter="collected">Collected</div>
+    <div class="filter" data-filter="missing">Missing</div>
+</div>
 
     <h2 class="section-title">ALL SOUVENIRS</h2>
 
@@ -494,6 +494,7 @@ checkbox.addEventListener("change", async function () {
 }
 
 updateCollectionProgress();
+        applyFilters();
 
     } catch (error) {
         this.checked = !isCollected;
@@ -514,6 +515,9 @@ updateCollectionProgress();
 const searchInput = document.getElementById("souvenirSearch");
 const heroFilter = document.getElementById("heroFilter");
 
+
+let activeCollectionFilter = "all";
+
 function applyFilters() {
     const query = searchInput.value.toLowerCase();
     const selectedHero = heroFilter.value;
@@ -521,6 +525,7 @@ function applyFilters() {
     document.querySelectorAll(".souvenir-card").forEach(card => {
         const name = card.querySelector("h3").textContent.toLowerCase();
         const heroes = card.querySelector(".hero-tags").textContent.toLowerCase();
+        const checkbox = card.querySelector(".collected-checkbox");
 
         const matchesSearch =
             name.includes(query) || heroes.includes(query);
@@ -529,11 +534,30 @@ function applyFilters() {
             !selectedHero ||
             card.dataset.heroIds.split(",").includes(selectedHero);
 
+        const matchesCollection =
+            activeCollectionFilter === "all" ||
+            (activeCollectionFilter === "collected" && checkbox.checked) ||
+            (activeCollectionFilter === "missing" && !checkbox.checked);
+
         card.style.display =
-            matchesSearch && matchesHero ? "" : "none";
+            matchesSearch && matchesHero && matchesCollection ? "" : "none";
     });
 }
 
+document.querySelectorAll(".filters .filter").forEach(button => {
+    button.addEventListener("click", function () {
+        document.querySelectorAll(".filters .filter").forEach(item => {
+            item.classList.remove("active");
+        });
+
+        this.classList.add("active");
+        activeCollectionFilter = this.dataset.filter;
+
+        applyFilters();
+    });
+
+});
+    
 searchInput.addEventListener("input", applyFilters);
 heroFilter.addEventListener("change", applyFilters);
 
