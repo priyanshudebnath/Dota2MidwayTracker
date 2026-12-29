@@ -437,6 +437,7 @@ def test_steam_history(
             for match in matches[:5]
         ]
     }
+
 @app.get("/api/admin/test-steam-sequence")
 def test_steam_sequence(
     x_admin_key: str = Header(default="")
@@ -456,7 +457,7 @@ def test_steam_sequence(
         params={
             "key": os.getenv("STEAM_API_KEY"),
             "start_at_match_seq_num": 7705564555,
-            "matches_requested": 1
+            "matches_requested": 10
         },
         timeout=30
     )
@@ -469,33 +470,30 @@ def test_steam_sequence(
     if not matches:
         return {
             "status": "success",
-            "matches_returned": 0,
-            "result_keys": list(result.keys())
+            "matches_returned": 0
         }
 
-    match = matches[0]
-    players = match.get("players", [])
+    account_id = int(os.getenv("STEAM32_ID"))
 
     return {
         "status": "success",
         "matches_returned": len(matches),
-        "match_id": match.get("match_id"),
-        "match_seq_num": match.get("match_seq_num"),
-        "game_mode": match.get("game_mode"),
-        "lobby_type": match.get("lobby_type"),
-        "duration": match.get("duration"),
-        "radiant_win": match.get("radiant_win"),
-        "player_count": len(players),
-        "player_fields": (
-            list(players[0].keys()) if players else []
-        ),
-        "players": [
+        "matches": [
             {
-                "player_slot": p.get("player_slot"),
-                "hero_id": p.get("hero_id"),
-                "item_0": p.get("item_0"),
-                "item_neutral": p.get("item_neutral")
+                "match_id": match.get("match_id"),
+                "match_seq_num": match.get("match_seq_num"),
+                "game_mode": match.get("game_mode"),
+                "lobby_type": match.get("lobby_type"),
+                "player_count": len(match.get("players", [])),
+                "contains_your_account": any(
+                    p.get("account_id") == account_id
+                    for p in match.get("players", [])
+                ),
+                "all_players_have_activator": all(
+                    p.get("item_neutral") == 12422
+                    for p in match.get("players", [])
+                )
             }
-            for p in players
+            for match in matches
         ]
     }
