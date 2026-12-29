@@ -75,6 +75,7 @@ func requireSecret(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+
 func homeHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -123,6 +124,10 @@ pre {
 	white-space: pre-wrap;
 	word-break: break-word;
 }
+#message {
+	color: #e5bd69;
+	white-space: pre-wrap;
+}
 </style>
 </head>
 <body>
@@ -130,7 +135,7 @@ pre {
 
 <section>
 <h3>Steam login</h3>
-<form method="POST" action="/login">
+<form id="loginForm">
 <input name="username" placeholder="Steam account login name" required>
 <input name="password" type="password" placeholder="Steam password" required>
 <button type="submit">Start Steam login</button>
@@ -140,7 +145,7 @@ pre {
 <section>
 <h3>Steam Guard</h3>
 <p>Enter the email verification code when Steam requests it.</p>
-<form method="POST" action="/guard-code">
+<form id="guardForm">
 <input name="code" placeholder="Steam Guard email code" required>
 <button type="submit">Submit verification code</button>
 </form>
@@ -149,7 +154,8 @@ pre {
 <section>
 <h3>Connection status</h3>
 <pre id="status">Loading...</pre>
-<button onclick="refreshStatus()">Refresh status</button>
+<p id="message"></p>
+<button type="button" onclick="refreshStatus()">Refresh status</button>
 </section>
 
 <script>
@@ -164,12 +170,58 @@ async function refreshStatus() {
 			'Unable to read status';
 	}
 }
+
+document.getElementById('loginForm').addEventListener('submit', async function(e) {
+	e.preventDefault();
+
+	const form = new FormData(this);
+	const message = document.getElementById('message');
+	message.textContent = 'Starting Steam login...';
+
+	try {
+		const response = await fetch('/login', {
+			method: 'POST',
+			body: new URLSearchParams(form)
+		});
+		const data = await response.json();
+		message.textContent = data.message || data.error || data.status;
+		await refreshStatus();
+	} catch (error) {
+		message.textContent = 'Login request failed: ' + error;
+	}
+});
+
+document.getElementById('guardForm').addEventListener('submit', async function(e) {
+	e.preventDefault();
+
+	const form = new FormData(this);
+	const message = document.getElementById('message');
+	message.textContent = 'Submitting Steam Guard code...';
+
+	try {
+		const response = await fetch('/guard-code', {
+			method: 'POST',
+			body: new URLSearchParams(form)
+		});
+		const data = await response.json();
+		message.textContent = data.message || data.error || data.status;
+
+		if (response.ok) {
+			this.reset();
+		}
+		await refreshStatus();
+	} catch (error) {
+		message.textContent = 'Code submission failed: ' + error;
+	}
+});
+
 refreshStatus();
 setInterval(refreshStatus, 4000);
 </script>
 </body>
 </html>`)
 }
+
 
 func statusHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
