@@ -266,3 +266,28 @@ async def submit_guard(
 def get_status(x_test_secret: str = Header(default="")):
     verify_secret(x_test_secret)
     return login_state
+
+@app.get("/test-auth-init")
+async def test_auth_init():
+    client = SteamClient()
+
+    try:
+        result = await client.auth.begin_qr(
+            device_name="Midway Tracker Test"
+        )
+
+        return {
+            "status": "success",
+            "message": "Steam QR authentication initialized.",
+            "session_type": type(result).__name__
+        }
+
+    except Exception as exc:
+        return {
+            "status": "failed",
+            "error": type(exc).__name__,
+            "details": str(exc)
+        }
+
+    finally:
+        await client.aclose()
