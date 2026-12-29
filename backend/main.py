@@ -523,3 +523,53 @@ def test_steam_details(
             for p in players
         ]
     }
+@app.get("/api/admin/test-steam-history-page")
+def test_steam_history_page(
+    x_admin_key: str = Header(default="")
+):
+    expected_key = os.getenv("ADMIN_IMPORT_KEY", "")
+
+    if not expected_key or not secrets.compare_digest(
+        x_admin_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin key"
+        )
+
+    response = requests.get(
+        "https://api.steampowered.com/IDOTA2Match_570/GetMatchHistory/v1/",
+        params={
+            "key": os.getenv("STEAM_API_KEY"),
+            "account_id": os.getenv("STEAM32_ID"),
+            "start_at_match_id": 9151290827,
+            "matches_requested": 100
+        },
+        timeout=30
+    )
+
+    response.raise_for_status()
+
+    result = response.json().get("result", {})
+    matches = result.get("matches", [])
+
+    return {
+        "status": "success",
+        "total_results": result.get("total_results"),
+        "results_remaining": result.get("results_remaining"),
+        "matches_returned": len(matches),
+        "first_match": (
+            matches[0].get("match_id") if matches else None
+        ),
+        "last_match": (
+            matches[-1].get("match_id") if matches else None
+        ),
+        "matches": [
+            {
+                "match_id": m.get("match_id"),
+                "match_seq_num": m.get("match_seq_num"),
+                "lobby_type": m.get("lobby_type")
+            }
+            for m in matches[:10]
+        ]
+    }
