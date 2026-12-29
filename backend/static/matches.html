@@ -283,65 +283,72 @@ function getItem(itemId) {
     return itemMap[Number(itemId)] || null;
 }
 
+
 function renderInventory(inventory) {
     if (!inventory || typeof inventory !== "object") {
-        return `<div class="detail-label">Inventory unavailable</div>`;
+        return "";
     }
 
-    const slots = [
-        ["Main Inventory", [
-            "item_0", "item_1", "item_2",
-            "item_3", "item_4", "item_5"
-        ]],
-        ["Backpack", [
-            "backpack_0", "backpack_1", "backpack_2"
-        ]],
-        ["Neutral Slot", ["item_neutral"]]
+    const mainSlots = [
+        "item_0", "item_1", "item_2",
+        "item_3", "item_4", "item_5",
+        "backpack_0", "backpack_1", "backpack_2"
     ];
 
-    return slots.map(([section, keys]) => {
-        const contents = keys.map(key => {
-            const id = Number(inventory[key] || 0);
+    const grid = mainSlots.map(key => {
+        const id = Number(inventory[key] || 0);
+        const item = id ? getItem(id) : null;
 
-            if (!id) {
-                return `
-                    <div class="inventory-slot empty-slot">
-                        <span>Empty</span>
-                    </div>
-                `;
-            }
-
-            const item = getItem(id);
-
-            if (!item) {
-                return `
-                    <div class="inventory-slot">
-                        <span>${id}</span>
-                    </div>
-                `;
-            }
-
-            return `
-                <div class="inventory-slot"
-                     title="${escapeHTML(item.display_name)}">
-                    ${item.image_url
-                        ? `<img src="${escapeHTML(item.image_url)}"
-                               alt="${escapeHTML(item.display_name)}"
-                               onerror="this.style.display='none'">`
-                        : ""}
-                    <span>${escapeHTML(item.display_name)}</span>
-                </div>
-            `;
-        }).join("");
+        if (!id || !item || !item.image_url) {
+            return `<div style="min-width:0;aspect-ratio:1;"></div>`;
+        }
 
         return `
-            <div class="inventory-section">
-                <div class="detail-label">${section}</div>
-                <div class="inventory-grid">${contents}</div>
+            <div title="${escapeHTML(item.display_name)}"
+                 style="min-width:0;aspect-ratio:1;">
+                <img
+                    src="${escapeHTML(item.image_url)}"
+                    alt="${escapeHTML(item.display_name)}"
+                    style="width:100%;height:100%;object-fit:contain;border-radius:6px;"
+                    onerror="this.style.display='none'"
+                >
             </div>
         `;
     }).join("");
+
+    const neutralId = Number(inventory.item_neutral || 0);
+    const neutralItem = neutralId ? getItem(neutralId) : null;
+
+    return `
+        <div class="inventory-section">
+            <div class="detail-label">Inventory & Backpack</div>
+
+            <div style="
+                display:grid;
+                grid-template-columns:repeat(3,minmax(0,1fr));
+                gap:8px;
+                max-width:240px;
+            ">
+                ${grid}
+            </div>
+
+            ${neutralItem && neutralItem.image_url ? `
+                <div class="detail-label" style="margin-top:12px;">
+                    Neutral Item
+                </div>
+                <div style="width:64px;height:64px;">
+                    <img
+                        src="${escapeHTML(neutralItem.image_url)}"
+                        alt="${escapeHTML(neutralItem.display_name)}"
+                        title="${escapeHTML(neutralItem.display_name)}"
+                        style="width:100%;height:100%;object-fit:contain;border-radius:6px;"
+                    >
+                </div>
+            ` : ""}
+        </div>
+    `;
 }
+
 
 function renderPlayers(match) {
     const players = match.players || [];
@@ -367,8 +374,7 @@ function renderPlayers(match) {
             ? hero.display_name
             : "Unknown Hero";
 
-        const playerName = raw.personaname ||
-            (player.account_id ? "Player" : "Anonymous Player");
+        const playerName = raw.personaname || "Player";
 
         const accountId = player.account_id ||
             raw.account_id ||
