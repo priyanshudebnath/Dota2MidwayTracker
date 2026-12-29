@@ -1,9 +1,8 @@
 
+import importlib
 import inspect
-import typing
+
 from fastapi import FastAPI
-from pysteam import SteamClient
-from pysteam.accounts import auth
 
 app = FastAPI(
     title="Midway Steam Test",
@@ -16,34 +15,35 @@ def home():
     return {"status": "online"}
 
 
-@app.get("/inspect-login-flow")
-def inspect_login_flow():
-    results = {}
+@app.get("/inspect-login-auto")
+def inspect_login_auto():
+    try:
+        client_module = importlib.import_module("pysteam.client")
+        auth_module = importlib.import_module("pysteam.accounts.auth")
 
-    targets = {
-        "login_auto": SteamClient.login_auto,
-        "begin_credentials": auth.AuthenticationClient.begin_credentials,
-        "submit_guard_code": auth.AuthSession.submit_guard_code,
-        "wait_for_tokens": auth.AuthSession.wait_for_tokens,
-        "poll": auth.AuthSession.poll
-    }
+        login_method = client_module.SteamClient.login_auto
 
-    for name, method in targets.items():
-        try:
-            results[name] = {
-                "signature": str(inspect.signature(method)),
-                "annotations": {
-                    key: str(value)
-                    for key, value in typing.get_type_hints(method).items()
-                },
-                "source": inspect.getsource(method)[:12000]
-            }
-        except Exception as exc:
-            results[name] = {
-                "error": str(exc)
-            }
+        proto = getattr(auth_module, "auth_proto", None)
 
-    return {
-        "status": "success",
-        "methods": results
-    }
+        guard_constants = {}
+
+        if proto:
+            for name in dir(proto):
+                if name.startswith("k_EAuthSessionGuardType"):
+                    guard_constants[name] = getattr(proto, name)
+
+        return {
+            "status": "success",
+            "login_auto_signature": str(
+                inspect.signature(login_method)
+            ),
+            "login_auto_source": inspect.getsource(login_method),
+            "guard_constants": guard_constants
+        }
+
+    except Exception as exc:
+        return {
+            "status": "failed",
+            "error_type": type(exc).__name__,
+            "error": str(exc)
+        }
