@@ -639,6 +639,7 @@ def test_steam_history_page(
             for m in matches[:10]
         ]
     }
+
 @app.get("/api/admin/test-replay-metadata")
 def test_replay_metadata(
     match_id: int,
@@ -671,28 +672,32 @@ def test_replay_metadata(
 
         match = match_result.data[0]["raw_data"]
 
+        # Fetch replay information using match_id as a query parameter.
         replay_response = requests.get(
-    "https://api.opendota.com/api/replays",
-    params={"match_id": match_id},
-    timeout=30
-)
-replay_response.raise_for_status()
+            "https://api.opendota.com/api/replays",
+            params={"match_id": match_id},
+            timeout=30
+        )
+        replay_response.raise_for_status()
 
-replay_data = replay_response.json()
+        replay_data = replay_response.json()
 
-if not replay_data:
-    raise ValueError("No replay information found")
+        if not replay_data:
+            raise ValueError("No replay information found")
 
-replay_info = (
-    replay_data[0]
-    if isinstance(replay_data, list)
-    else replay_data
-)
+        replay_info = (
+            replay_data[0]
+            if isinstance(replay_data, list)
+            else replay_data
+        )
+
         cluster = replay_info.get("cluster")
         salt = replay_info.get("replay_salt")
 
         if cluster is None or salt is None:
-            raise ValueError("Replay cluster or salt unavailable")
+            raise ValueError(
+                "Replay cluster or salt unavailable"
+            )
 
         url = (
             f"https://replay{cluster}.valve.net/570/"
