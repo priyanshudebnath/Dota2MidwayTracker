@@ -502,22 +502,20 @@ async def test_dota_gc():
         }
 
 
-@app.get("/inspect-receiver")
-async def inspect_receiver():
+@app.get("/inspect-dispatch")
+async def inspect_dispatch():
     import inspect
 
     results = {}
 
     for name in [
-        "_receive_loop",
-        "recv_packet",
-        "_handle_packet"
+        "_dispatch_wire",
+        "_fail_waiters",
+        "_open_socket"
     ]:
         try:
             method = getattr(SteamClient, name)
-
             results[name] = inspect.getsource(method)
-
         except Exception as exc:
             results[name] = (
                 type(exc).__name__ + ": " + str(exc)
