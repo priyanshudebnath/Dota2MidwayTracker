@@ -423,7 +423,13 @@ async def test_dota_gc():
 
     results = {
         "steam_connection": "connected",
-        "steps": []
+        "socket_connected": steam_client._ws is not None,
+        "receiver_running": (
+            steam_client._receiver is not None
+            and not steam_client._receiver.done()
+        ),
+        "steps": [],
+        "incoming_packets": []
     }
 
     try:
@@ -443,50 +449,48 @@ async def test_dota_gc():
             "payload": games_played_payload.hex()
         })
 
-        # Step 2: Wait for Steam to establish the GC connection.
-        await asyncio.sleep(5)
-
-        # Step 3: Send Dota ClientHello.
-        hello_payload = b"\x38\x01"
-
-        await steam_client.send_gc(
-            570,
-            0x80000000 | 4006,
-            hello_payload
-        )
-
-        results["steps"].append({
-            "step": "Dota ClientHello",
-            "status": "sent",
-            "message_type": 4006
-        })
-
-        # Step 4: Receive GC responses without hiding errors.
-        responses = []
-
-        for attempt in range(3):
+        # Step 2: Listen for incoming CM packets.
+        for attempt in range(5):
             try:
-                response = await steam_client.recv_gc(timeout=5)
+                packet = await steam_client.recv_packet(timeout=5)
 
-                responses.append({
-                    "appid": response.appid,
-                    "raw_message_type": response.msgtype,
-                    "message_type": response.msgtype & 0x7FFFFFFF,
-                    "payload_length": len(response.payload),
-                    "payload_preview": response.payload[:60].hex()
+                results["incoming_packets"].append({
+                    "attempt": attempt + 1,
+                    "emsg": packet.emsg,
+                    "body_length": len(packet.body),
+                    "body_preview": packet.body[:100].hex()
                 })
 
             except Exception as exc:
                 results["steps"].append({
-                    "step": "Receive GC response",
+                    "step": "Receive CM packet",
                     "attempt": attempt + 1,
                     "error": type(exc).__name__,
                     "details": str(exc)
                 })
                 break
 
-        results["responses"] = responses
-        results["responses_received"] = len(responses)
+        # Step 3: Check whether the receiver is still alive.
+        receiver = steam_client._receiver
+
+        results["receiver_after_test"] = {
+            "socket_connected": steam_client._ws is not None,
+            "receiver_exists": receiver is not None,
+            "receiver_running": (
+                receiver is not None and not receiver.done()
+            ),
+            "receiver_error": (
+                str(receiver.exception())
+                if receiver is not None
+                and receiver.done()
+                and not receiver.cancelled()
+                else None
+            )
+        }
+
+        results["packets_received"] = len(
+            results["incoming_packets"]
+        )
 
         return {
             "status": "success",
