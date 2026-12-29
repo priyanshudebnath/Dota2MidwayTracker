@@ -181,25 +181,25 @@ def import_midway_matches():
 
         time.sleep(0.25)
 
-mode_lobby_counts = {}
+    mode_lobby_counts = {}
 
-for row in recent_matches:
-    key = f"{row.get('game_mode')}|{row.get('lobby_type')}"
-    mode_lobby_counts[key] = mode_lobby_counts.get(key, 0) + 1
+    for row in recent_matches:
+        key = f"{row.get('game_mode')}|{row.get('lobby_type')}"
+        mode_lobby_counts[key] = mode_lobby_counts.get(key, 0) + 1
 
-return {
-    "status": "success",
-    "recent_matches_found": len(recent_matches),
-    "mode_lobby_counts": mode_lobby_counts,
-    "candidates_checked": processed,
-    "qualifying_runs": qualifying,
-    "clears": clears,
-    "sample_matches": [
-        {
-            "match_id": row.get("match_id"),
-            "game_mode": row.get("game_mode"),
-            "lobby_type": row.get("lobby_type")
-        }
-        for row in recent_matches[:10]
-    ]
-}
+    return {
+        "status": "success",
+        "recent_matches_found": len(recent_matches),
+        "mode_lobby_counts": mode_lobby_counts,
+        "candidates_checked": processed,
+        "qualifying_runs": qualifying,
+        "clears": clears,
+        "sample_matches": [
+            {
+                "match_id": row.get("match_id"),
+                "game_mode": row.get("game_mode"),
+                "lobby_type": row.get("lobby_type")
+            }
+            for row in recent_matches[:10]
+        ]
+    }
