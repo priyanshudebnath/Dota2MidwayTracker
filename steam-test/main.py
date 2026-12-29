@@ -691,3 +691,56 @@ async def inspect_gc_routing():
         ],
         "header_module": header_class.__module__
     }
+
+@app.get("/inspect-games-played")
+async def inspect_games_played():
+    import importlib
+    import inspect
+
+    results = {}
+
+    modules = [
+        "pysteam.proto.steammessages_clientserver_2_pb2",
+        "pysteam.proto.enums_clientserver_pb2",
+    ]
+
+    for module_name in modules:
+        try:
+            module = importlib.import_module(module_name)
+
+            matches = {}
+
+            for name in dir(module):
+                if any(term in name.lower() for term in [
+                    "gamesplayed",
+                    "appusage",
+                    "engine"
+                ]):
+                    obj = getattr(module, name)
+
+                    if hasattr(obj, "DESCRIPTOR"):
+                        matches[name] = {
+                            "fields": [
+                                {
+                                    "name": field.name,
+                                    "number": field.number,
+                                    "type": field.type
+                                }
+                                for field in obj.DESCRIPTOR.fields
+                            ]
+                        }
+
+                    elif isinstance(obj, int):
+                        matches[name] = obj
+
+            results[module_name] = matches
+
+        except Exception as exc:
+            results[module_name] = {
+                "error": str(exc)
+            }
+
+    return {
+        "status": "success",
+        "results": results
+    }
