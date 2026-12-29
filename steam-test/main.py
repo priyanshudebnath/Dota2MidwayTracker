@@ -525,3 +525,25 @@ async def inspect_dispatch():
         "status": "success",
         "results": results
     }
+@app.get("/inspect-dispatch-handler")
+async def inspect_dispatch_handler():
+    import inspect
+
+    results = {}
+
+    for name in [
+        "_dispatch",
+        "recv_gc"
+    ]:
+        try:
+            method = getattr(SteamClient, name)
+            results[name] = inspect.getsource(method)
+        except Exception as exc:
+            results[name] = (
+                type(exc).__name__ + ": " + str(exc)
+            )
+
+    return {
+        "status": "success",
+        "results": results
+    }
