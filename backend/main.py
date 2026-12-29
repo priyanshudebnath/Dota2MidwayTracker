@@ -10,6 +10,7 @@ from fastapi import Body
 
 from fastapi import FastAPI, Header, HTTPException
 from database import get_database
+import requests
 from catalogue_importer import (
     import_heroes,
     import_items,
@@ -371,3 +372,48 @@ def sync_midway_matches(
             status_code=500,
             detail="Match sync failed. Check Render logs."
         )
+@app.get("/api/admin/test-steam-history")
+def test_steam_history():
+    api_key = os.getenv("STEAM_API_KEY")
+    account_id = os.getenv("STEAM32_ID")
+
+    if not api_key or not account_id:
+        raise HTTPException(
+            status_code=500,
+            detail="Steam API configuration missing"
+        )
+
+    response = requests.get(
+        "https://api.steampowered.com/IDOTA2Match_570/GetMatchHistory/v1/",
+        params={
+            "key": api_key,
+            "account_id": account_id,
+            "matches_requested": 100
+        },
+        timeout=30
+    )
+
+    response.raise_for_status()
+
+    result = response.json().get("result", {})
+    matches = result.get("matches", [])
+
+    known_ids = {9174567463, 9174544221}
+
+    return {
+        "status": result.get("status"),
+        "total_results": result.get("total_results"),
+        "matches_returned": len(matches),
+        "known_midway_matches_found": [
+            match["match_id"]
+            for match in matches
+            if match["match_id"] in known_ids
+        ],
+        "sample_matches": [
+            {
+                "match_id": match.get("match_id"),
+                "lobby_type": match.get("lobby_type")
+            }
+            for match in matches[:5]
+        ]
+    }
