@@ -374,39 +374,39 @@ async def inspect_protobuf():
         "matching_modules": modules
     }
 
+
 @app.get("/inspect-playing")
 async def inspect_playing():
-    import inspect
     import importlib
-    import pkgutil
-    import pysteam.proto
+    import inspect
+
+    module_names = [
+        "pysteam.proto.steammessages_clientserver_pb2",
+        "pysteam.proto.steammessages_clientserver_2_pb2",
+        "pysteam.proto.enums_clientserver_pb2"
+    ]
 
     results = {}
 
-    try:
-        results["send_method"] = inspect.getsource(
-            SteamClient.send
-        )
-    except Exception as exc:
-        results["send_method"] = str(exc)
-
-    matches = []
-
-    for module_info in pkgutil.walk_packages(
-        pysteam.proto.__path__,
-        prefix="pysteam.proto."
-    ):
+    for module_name in module_names:
         try:
-            module = importlib.import_module(module_info.name)
+            module = importlib.import_module(module_name)
+            matches = {}
 
             for name in dir(module):
-                if "GamesPlayed" in name:
-                    matches.append(
-                        module_info.name + "." + name
-                    )
-        except Exception:
-            pass
+                if "GamesPlayed" in name or "GamePlayed" in name:
+                    obj = getattr(module, name)
 
-    results["games_played_messages"] = matches
+                    try:
+                        matches[name] = str(
+                            obj.DESCRIPTOR.fields_by_name.keys()
+                        )
+                    except Exception:
+                        matches[name] = str(obj)
+
+            results[module_name] = matches
+
+        except Exception as exc:
+            results[module_name] = str(exc)
 
     return results
