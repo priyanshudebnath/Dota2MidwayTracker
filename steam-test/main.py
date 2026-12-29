@@ -617,3 +617,21 @@ async def inspect_routing():
             for field in item.get("fields", [])
         )
     }
+
+@app.get("/inspect-encoder")
+async def inspect_encoder():
+    import inspect
+    import pysteam.client as client_module
+
+    encoder = client_module.encode_packet
+
+    return {
+        "status": "success",
+        "encoder_module": encoder.__module__,
+        "encoder_signature": str(inspect.signature(encoder)),
+        "encoder_source": inspect.getsource(encoder),
+        "send_source": inspect.getsource(
+            client_module.SteamClient.send
+        )
+  
+    }
