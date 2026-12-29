@@ -412,6 +412,7 @@ async def inspect_playing():
     return results
 
 
+
 @app.get("/test-dota-gc")
 async def test_dota_gc():
     import struct
@@ -419,19 +420,14 @@ async def test_dota_gc():
     if steam_client is None or login_state["status"] != "connected":
         return {
             "status": "failed",
-            "message": "Steam account is not connected. Sign in first."
+            "message": "Sign in first."
         }
 
-    results = {
-        "steam_connection": "connected",
-        "steps": [],
-        "incoming_packets": []
-    }
+    results = {"steps": [], "responses": []}
 
     try:
-        # Step 1: Clear old login events.
+        # Clear pending events.
         cleared = 0
-
         while not steam_client._events.empty():
             try:
                 steam_client._events.get_nowait()
@@ -440,59 +436,66 @@ async def test_dota_gc():
                 break
 
         results["steps"].append({
-            "step": "Clear old Steam events",
-            "status": "success",
-            "events_cleared": cleared
+            "step": "Clear events",
+            "cleared": cleared
         })
 
-        # Step 2: Tell Steam Dota 2 is running.
-        games_played_payload = (
-            b"\x0a\x09\x11" + struct.pack("<Q", 570)
-        )
-
-        await steam_client.send(
-            742,
-            games_played_payload
-        )
+        # Tell Steam Dota is running.
+        payload = b"\x0a\x09\x11" + struct.pack("<Q", 570)
+        await steam_client.send(742, payload)
 
         results["steps"].append({
             "step": "ClientGamesPlayed",
             "status": "sent"
         })
 
-        # Step 3: Wait for new incoming events.
+        await asyncio.sleep(5)
+
+        # Send Dota ClientHello.
+        await steam_client.send_gc(
+            570,
+            0x80000000 | 4006,
+            b"\x38\x01"
+        )
+
+        results["steps"].append({
+            "step": "ClientHello",
+            "status": "sent",
+            "message_type": 4006,
+            "payload": "3801"
+        })
+
+        # Wait for GC messages and other incoming packets.
         for attempt in range(10):
             try:
                 packet = await steam_client.recv_packet(timeout=3)
 
-                results["incoming_packets"].append({
-                    "attempt": attempt + 1,
+                entry = {
                     "emsg": packet.emsg,
-                    "body_length": len(packet.body),
-                    "body_preview": packet.body[:100].hex()
-                })
+                    "body_length": len(packet.body)
+                }
+
+                if packet.emsg == 5457:
+                    from pysteam.proto.steammessages_clientserver_2_pb2 import CMsgGCClient
+
+                    gc = CMsgGCClient()
+                    gc.ParseFromString(packet.body)
+
+                    entry["appid"] = gc.appid
+                    entry["message_type"] = gc.msgtype & 0x7FFFFFFF
+                    entry["payload_length"] = len(gc.payload)
+                    entry["payload_preview"] = gc.payload[:100].hex()
+
+                results["responses"].append(entry)
 
             except Exception as exc:
                 results["steps"].append({
-                    "step": "Waiting for new packet",
+                    "step": "Receive",
                     "attempt": attempt + 1,
                     "error": type(exc).__name__,
                     "details": str(exc)
                 })
                 break
-
-        results["packets_received"] = len(
-            results["incoming_packets"]
-        )
-
-        results["socket_connected"] = (
-            steam_client._ws is not None
-        )
-
-        results["receiver_running"] = (
-            steam_client._receiver is not None
-            and not steam_client._receiver.done()
-        )
 
         return {
             "status": "success",
