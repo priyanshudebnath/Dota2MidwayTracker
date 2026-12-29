@@ -348,34 +348,28 @@ async def inspect_auth():
 
     return results
 
-@app.get("/inspect-gc")
-async def inspect_gc():
-    import inspect
-    import traceback
+@app.get("/inspect-protobuf")
+async def inspect_protobuf():
+    import pkgutil
+    import pysteam
 
-    results = {}
+    modules = []
 
-    try:
-        results["sdk_version"] = "pysteam-sdk 0.1.0a0"
+    for module in pkgutil.walk_packages(
+        pysteam.__path__,
+        prefix="pysteam."
+    ):
+        name = module.name.lower()
 
-        for name in ["send_gc", "recv_gc"]:
-            try:
-                method = getattr(SteamClient, name)
-                results[name] = inspect.getsource(method)
-            except Exception as exc:
-                results[name] = (
-                    type(exc).__name__ + ": " + str(exc)
-                )
+        if any(word in name for word in [
+            "dota",
+            "gc",
+            "proto",
+            "coordinator"
+        ]):
+            modules.append(module.name)
 
-        return {
-            "status": "success",
-            "results": results
-        }
-
-    except Exception as exc:
-        return {
-            "status": "failed",
-            "error": type(exc).__name__,
-            "details": str(exc),
-            "traceback": traceback.format_exc()
-        }
+    return {
+        "status": "success",
+        "matching_modules": modules
+    }
