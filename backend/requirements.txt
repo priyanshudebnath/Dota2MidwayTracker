@@ -4,4 +4,3 @@ requests
 python-dotenv
 supabase
 vdf
-pysteam-sdk==0.1.0a0
