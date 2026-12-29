@@ -332,6 +332,7 @@ def get_dashboard():
         "clears": clears
  
     }
+
 @app.get("/api/matches")
 def get_midway_matches():
     db = get_database()
@@ -342,12 +343,45 @@ def get_midway_matches():
         "qualifies_as_midway", True
     ).order(
         "start_time", desc=True
-    ).execute()
+    ).execute().data or []
+
+    if not matches:
+        return {
+            "total": 0,
+            "matches": []
+        }
+
+    match_ids = [
+        match["match_id"]
+        for match in matches
+    ]
+
+    players = db.table("match_players").select(
+        "*"
+    ).in_(
+        "match_id", match_ids
+    ).execute().data or []
+
+    players_by_match = {}
+
+    for player in players:
+        match_id = player["match_id"]
+
+        if match_id not in players_by_match:
+            players_by_match[match_id] = []
+
+        players_by_match[match_id].append(player)
+
+    for match in matches:
+        match["players"] = players_by_match.get(
+            match["match_id"], []
+        )
 
     return {
-        "total": len(matches.data),
-        "matches": matches.data
+        "total": len(matches),
+        "matches": matches
     }
+
 @app.post("/api/admin/sync-matches")
 def sync_midway_matches(
     x_admin_key: str = Header(default="")
