@@ -144,8 +144,10 @@ async def test_connection():
         await client.aclose()
 
 
+
 async def perform_login(username, password):
-    global steam_client, guard_future
+    global steam_client
+    global guard_future
 
     client = SteamClient()
     stage = "Creating Steam client"
@@ -153,11 +155,16 @@ async def perform_login(username, password):
     try:
         login_state.update({
             "status": "connecting",
-            "message": "Contacting Steam...",
+            "message": "Connecting to Steam...",
             "steam_id": None,
             "account_name": None
         })
 
+        # STEP 1: Establish Steam CM connection
+        stage = "Connecting to Steam CM"
+        await client.connect()
+
+        # STEP 2: Begin authentication
         stage = "Starting Steam authentication"
 
         session = await client.auth.begin_credentials(
@@ -167,9 +174,11 @@ async def perform_login(username, password):
             device_name="Midway Tracker Test"
         )
 
+        # STEP 3: Check authentication response
         stage = "Checking Steam authentication"
         tokens = await session.poll()
 
+        # STEP 4: Handle email Steam Guard
         if tokens is None:
             if 2 not in session.allowed_confirmations:
                 raise RuntimeError(
@@ -183,15 +192,32 @@ async def perform_login(username, password):
             })
 
             guard_future = asyncio.get_running_loop().create_future()
-            code = await asyncio.wait_for(guard_future, timeout=180)
+
+            code = await asyncio.wait_for(
+                guard_future,
+                timeout=180
+            )
 
             stage = "Submitting Steam Guard code"
-            await session.submit_guard_code(code, code_type=2)
+
+            await session.submit_guard_code(
+                code,
+                code_type=2
+            )
 
             stage = "Waiting for Steam authentication"
-            tokens = await session.wait_for_tokens(timeout=180)
 
+            tokens = await session.wait_for_tokens(
+                timeout=180
+            )
+
+        # STEP 5: Establish authenticated Steam session
         stage = "Establishing Steam client session"
+
+        login_state.update({
+            "status": "connecting",
+            "message": "Authentication received. Connecting..."
+        })
 
         await client.logon(
             tokens.refresh_token,
@@ -217,10 +243,12 @@ async def perform_login(username, password):
                 + "\nDetails: " + str(exc)
             )
         })
+
         try:
             await client.aclose()
         except Exception:
             pass
+
     finally:
         guard_future = None
 
@@ -270,6 +298,7 @@ def get_status(x_test_secret: str = Header(default="")):
 @app.get("/test-auth-init")
 async def test_auth_init():
     client = SteamClient()
+    await client.connect()
 
     try:
         result = await client.auth.begin_qr(
