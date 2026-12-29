@@ -1,9 +1,9 @@
 
-import importlib
 import inspect
-
+import typing
 from fastapi import FastAPI
 from pysteam import SteamClient
+from pysteam.accounts import auth
 
 app = FastAPI(
     title="Midway Steam Test",
@@ -13,69 +13,37 @@ app = FastAPI(
 
 @app.get("/")
 def home():
-    return {
-        "status": "online",
-        "service": "Midway Steam Test"
-    }
+    return {"status": "online"}
 
 
-@app.get("/inspect-session")
-def inspect_session():
-    module = importlib.import_module("pysteam.accounts.auth")
-
-    class_names = [
-        "AuthSession",
-        "AuthTokens",
-        "GuardChallenge",
-        "LoginResult"
-    ]
-
+@app.get("/inspect-login-flow")
+def inspect_login_flow():
     results = {}
 
-    for class_name in class_names:
-        cls = getattr(module, class_name, None)
+    targets = {
+        "login_auto": SteamClient.login_auto,
+        "begin_credentials": auth.AuthenticationClient.begin_credentials,
+        "submit_guard_code": auth.AuthSession.submit_guard_code,
+        "wait_for_tokens": auth.AuthSession.wait_for_tokens,
+        "poll": auth.AuthSession.poll
+    }
 
-        if cls is None:
-            results[class_name] = "Not found in this module"
-            continue
-
-        methods = {}
-
-        for name, member in inspect.getmembers(cls):
-            if name.startswith("_"):
-                continue
-
-            if callable(member):
-                try:
-                    methods[name] = str(inspect.signature(member))
-                except Exception:
-                    methods[name] = "Signature unavailable"
-
-        results[class_name] = {
-            "module": cls.__module__,
-            "annotations": getattr(cls, "__annotations__", {}),
-            "methods": methods
-        }
+    for name, method in targets.items():
+        try:
+            results[name] = {
+                "signature": str(inspect.signature(method)),
+                "annotations": {
+                    key: str(value)
+                    for key, value in typing.get_type_hints(method).items()
+                },
+                "source": inspect.getsource(method)[:12000]
+            }
+        except Exception as exc:
+            results[name] = {
+                "error": str(exc)
+            }
 
     return {
         "status": "success",
-        "classes": results
+        "methods": results
     }
-
-
-@app.get("/inspect-auth")
-async def inspect_auth():
-    client = SteamClient()
-
-    try:
-        return {
-            "status": "success",
-            "login_auto": str(
-                inspect.signature(client.login_auto)
-            ),
-            "begin_credentials": str(
-                inspect.signature(client.auth.begin_credentials)
-            )
-        }
-    finally:
-        await client.aclose()
