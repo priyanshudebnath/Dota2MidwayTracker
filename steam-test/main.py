@@ -347,3 +347,22 @@ async def inspect_auth():
         results["auth_init"] = str(exc)
 
     return results
+
+@app.get("/inspect-gc")
+async def inspect_gc():
+    import inspect
+    import pysteam.client as client_module
+
+    results = {}
+
+    for name in ["send_gc", "recv_gc"]:
+        try:
+            method = getattr(SteamClient, name)
+            results[name] = inspect.getsource(method)
+        except Exception as exc:
+            results[name] = str(exc)
+
+    results["client_module"] = client_module.__file__
+
+    return re
+    sults
