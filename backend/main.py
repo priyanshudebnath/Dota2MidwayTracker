@@ -373,7 +373,19 @@ def sync_midway_matches(
             detail="Match sync failed. Check Render logs."
         )
 @app.get("/api/admin/test-steam-history")
-def test_steam_history():
+def test_steam_history(
+    x_admin_key: str = Header(default="")
+):
+    expected_key = os.getenv("ADMIN_IMPORT_KEY", "")
+
+    if not expected_key or not secrets.compare_digest(
+        x_admin_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin key"
+        )
+
     api_key = os.getenv("STEAM_API_KEY")
     account_id = os.getenv("STEAM32_ID")
 
@@ -400,18 +412,26 @@ def test_steam_history():
 
     known_ids = {9174567463, 9174544221}
 
+    known_matches = [
+        {
+            "match_id": match.get("match_id"),
+            "match_seq_num": match.get("match_seq_num"),
+            "lobby_type": match.get("lobby_type"),
+            "start_time": match.get("start_time")
+        }
+        for match in matches
+        if match.get("match_id") in known_ids
+    ]
+
     return {
         "status": result.get("status"),
         "total_results": result.get("total_results"),
         "matches_returned": len(matches),
-        "known_midway_matches_found": [
-            match["match_id"]
-            for match in matches
-            if match["match_id"] in known_ids
-        ],
+        "known_matches": known_matches,
         "sample_matches": [
             {
                 "match_id": match.get("match_id"),
+                "match_seq_num": match.get("match_seq_num"),
                 "lobby_type": match.get("lobby_type")
             }
             for match in matches[:5]
