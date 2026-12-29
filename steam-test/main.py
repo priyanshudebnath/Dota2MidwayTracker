@@ -553,17 +553,23 @@ async def test_dota_gc():
             "results": results
         }
 
+
 @app.get("/inspect-dispatch")
 async def inspect_dispatch():
     import inspect
 
     results = {}
 
-    for name in [
+    methods = [
         "_dispatch_wire",
-        "_fail_waiters",
+        "_dispatch",
+        "recv_packet",
+        "recv_gc",
+        "_receive_loop",
         "_open_socket"
-    ]:
+    ]
+
+    for name in methods:
         try:
             method = getattr(SteamClient, name)
             results[name] = inspect.getsource(method)
@@ -576,6 +582,7 @@ async def inspect_dispatch():
         "status": "success",
         "results": results
     }
+
 @app.get("/inspect-dispatch-handler")
 async def inspect_dispatch_handler():
     import inspect
