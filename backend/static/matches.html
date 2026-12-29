@@ -8,9 +8,7 @@
     <title>Match History | Midway Tracker</title>
 
     <style>
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
 
         body {
             margin: 0;
@@ -48,9 +46,7 @@
             font-size: 13px;
         }
 
-        h1 {
-            margin-bottom: 8px;
-        }
+        h1 { margin-bottom: 8px; }
 
         .subtitle {
             color: #9999a5;
@@ -97,8 +93,10 @@
             padding: 9px 14px;
             border-radius: 20px;
             border: 1px solid #454550;
+            background: transparent;
             color: #c4c4ce;
             font-size: 12px;
+            cursor: pointer;
         }
 
         .filter.active {
@@ -120,6 +118,7 @@
             justify-content: space-between;
             gap: 10px;
             align-items: center;
+            flex-wrap: wrap;
         }
 
         .match-id {
@@ -204,22 +203,22 @@
 
     <section class="summary">
         <div class="summary-card">
-            <div class="number">--</div>
+            <div class="number" id="totalRuns">--</div>
             <div class="label">Total Runs</div>
         </div>
 
         <div class="summary-card">
-            <div class="number">--</div>
+            <div class="number" id="totalClears">--</div>
             <div class="label">Successful Clears</div>
         </div>
 
         <div class="summary-card">
-            <div class="number">--</div>
+            <div class="number" id="totalDefeats">--</div>
             <div class="label">Defeats</div>
         </div>
 
         <div class="summary-card">
-            <div class="number">--%</div>
+            <div class="number" id="clearRate">--%</div>
             <div class="label">Clear Rate</div>
         </div>
     </section>
@@ -227,20 +226,178 @@
     <h2>All Runs</h2>
 
     <div class="filters">
-        <div class="filter active">All Matches</div>
-        <div class="filter">Victories</div>
-        <div class="filter">Defeats</div>
+        <button class="filter active" data-filter="all">All Matches</button>
+        <button class="filter" data-filter="wins">Victories</button>
+        <button class="filter" data-filter="losses">Defeats</button>
     </div>
 
-    <section class="empty">
-        <div class="empty-icon">⚔️</div>
-        <strong>No matches imported yet</strong>
-        <br>
-        Your qualifying Midway of Madness matches
-        will appear here once synchronization is available.
+    <section id="matchesList">
+        <div class="empty">
+            <div class="empty-icon">⏳</div>
+            Loading match history...
+        </div>
     </section>
 
 </main>
+
+<script>
+let allMatches = [];
+let currentFilter = "all";
+
+function formatDuration(seconds) {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+
+    return minutes + "m " + remainingSeconds + "s";
+}
+
+function formatDate(timestamp) {
+    if (!timestamp) return "Date unavailable";
+
+    return new Date(timestamp * 1000).toLocaleString(
+        "en-IN",
+        {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit"
+        }
+    );
+}
+
+function renderMatches() {
+    const container = document.getElementById("matchesList");
+
+    let filteredMatches = allMatches;
+
+    if (currentFilter === "wins") {
+        filteredMatches = allMatches.filter(match => match.is_clear);
+    }
+
+    if (currentFilter === "losses") {
+        filteredMatches = allMatches.filter(match => !match.is_clear);
+    }
+
+    if (filteredMatches.length === 0) {
+        container.innerHTML = `
+            <div class="empty">
+                <div class="empty-icon">⚔️</div>
+                <strong>No matches found</strong>
+                <br>
+                There are no matches in this category.
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = filteredMatches.map(match => {
+        const won = match.is_clear === true;
+
+        return `
+            <div class="match-card">
+
+                <div class="match-top">
+                    <div class="match-id">
+                        Match #${match.match_id}
+                    </div>
+
+                    <div class="result ${won ? "" : "loss"}">
+                        ${won ? "VICTORY" : "DEFEAT"}
+                    </div>
+                </div>
+
+                <div class="match-details">
+
+                    <div>
+                        <div class="detail-label">Date</div>
+                        <div class="detail-value">
+                            ${formatDate(match.start_time)}
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="detail-label">Duration</div>
+                        <div class="detail-value">
+                            ${formatDuration(match.duration || 0)}
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="detail-label">Game Mode</div>
+                        <div class="detail-value">Dark Carnival</div>
+                    </div>
+
+                    <div>
+                        <div class="detail-label">Players</div>
+                        <div class="detail-value">
+                            ${match.human_players || 4} / 4
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+async function loadMatches() {
+    const container = document.getElementById("matchesList");
+
+    try {
+        const response = await fetch("/api/matches");
+
+        if (!response.ok) {
+            throw new Error("Could not load match history");
+        }
+
+        const data = await response.json();
+
+        allMatches = data.matches || [];
+
+        const total = allMatches.length;
+        const clears = allMatches.filter(match => match.is_clear).length;
+        const defeats = total - clears;
+        const rate = total > 0
+            ? ((clears / total) * 100).toFixed(1)
+            : "0.0";
+
+        document.getElementById("totalRuns").textContent = total;
+        document.getElementById("totalClears").textContent = clears;
+        document.getElementById("totalDefeats").textContent = defeats;
+        document.getElementById("clearRate").textContent = rate + "%";
+
+        renderMatches();
+
+    } catch (error) {
+        container.innerHTML = `
+            <div class="empty">
+                <div class="empty-icon">⚠️</div>
+                <strong>Unable to load matches</strong>
+                <br>
+                Please refresh the page and try again.
+            </div>
+        `;
+
+        console.error("Match history error:", error);
+    }
+}
+
+document.querySelectorAll(".filter").forEach(button => {
+    button.addEventListener("click", () => {
+        document.querySelectorAll(".filter").forEach(item => {
+            item.classList.remove("active");
+        });
+
+        button.classList.add("active");
+        currentFilter = button.dataset.filter;
+
+        renderMatches();
+    });
+});
+
+loadMatches();
+</script>
 
 </body>
 </html>
