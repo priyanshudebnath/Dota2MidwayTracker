@@ -218,6 +218,22 @@ def heroes_page():
 def team_page():
     return FileResponse(BASE_DIR / "static" / "team.html")
 
+@app.get("/api/heroes")
+def get_heroes():
+    db = get_database()
+
+    heroes = db.table("hero_catalog").select(
+        "hero_id, internal_name, display_name, image_url"
+    ).order(
+        "display_name"
+    ).execute()
+
+    return {
+        "total": len(heroes.data or []),
+        "heroes": heroes.data or []
+  
+    }
+    
 @app.get("/api/souvenirs")
 def get_souvenirs():
     db = get_database()
