@@ -412,10 +412,13 @@ async def inspect_playing():
     return results
 
 
-
 @app.get("/test-dota-gc")
 async def test_dota_gc():
     import struct
+
+    from pysteam.protocol import encode_packet
+    from pysteam.proto.steammessages_base_pb2 import CMsgProtoBufHeader
+    from pysteam.proto.steammessages_clientserver_2_pb2 import CMsgGCClient
 
     if steam_client is None or login_state["status"] != "connected":
         return {
@@ -429,8 +432,9 @@ async def test_dota_gc():
     }
 
     try:
-        # Clear old events.
+        # Step 1: Clear old events.
         cleared = 0
+
         while not steam_client._events.empty():
             try:
                 steam_client._events.get_nowait()
@@ -443,9 +447,15 @@ async def test_dota_gc():
             "cleared": cleared
         })
 
-        # Tell Steam Dota is running.
-        payload = b"\x0a\x09\x11" + struct.pack("<Q", 570)
-        await steam_client.send(742, payload)
+        # Step 2: Tell Steam Dota 2 is running.
+        games_played_payload = (
+            b"\x0a\x09\x11" + struct.pack("<Q", 570)
+        )
+
+        await steam_client.send(
+            742,
+            games_played_payload
+        )
 
         results["steps"].append({
             "step": "ClientGamesPlayed",
@@ -454,63 +464,81 @@ async def test_dota_gc():
 
         await asyncio.sleep(5)
 
-        # Retry ClientHello and listen between attempts.
-        for attempt in range(1, 4):
-            await steam_client.send_gc(
-                570,
-                0x80000000 | 4006,
-                b"\x38\x01"
+        # Step 3: Build the Dota ClientHello GC message.
+        gc_message = CMsgGCClient(
+            appid=570,
+            msgtype=0x80000000 | 4006,
+            payload=b"\x38\x01"
+        )
+
+        # Explicitly set Dota routing in the Steam packet header.
+        header = CMsgProtoBufHeader()
+
+        if steam_client.steam_id is not None:
+            header.steamid = steam_client.steam_id
+
+        if steam_client.session_id is not None:
+            header.client_sessionid = steam_client.session_id
+
+        header.routing_appid = 570
+
+        # Send using the SDK's packet encoder.
+        async with steam_client._send_lock:
+            await steam_client._ws.send(
+                encode_packet(
+                    5452,
+                    gc_message,
+                    header
+                )
             )
 
-            results["steps"].append({
-                "step": "ClientHello",
-                "attempt": attempt,
-                "status": "sent"
-            })
+        results["steps"].append({
+            "step": "Routed ClientHello",
+            "status": "sent",
+            "appid": 570,
+            "routing_appid": 570,
+            "message_type": 4006,
+            "payload": "3801"
+        })
 
-            for _ in range(3):
-                try:
-                    packet = await steam_client.recv_packet(timeout=3)
+        # Step 4: Listen for responses.
+        for attempt in range(10):
+            try:
+                packet = await steam_client.recv_packet(timeout=3)
 
-                    entry = {
-                        "emsg": packet.emsg,
-                        "body_length": len(packet.body),
-                        "body_preview": packet.body[:100].hex()
-                    }
+                entry = {
+                    "emsg": packet.emsg,
+                    "body_length": len(packet.body),
+                    "body_preview": packet.body[:100].hex()
+                }
 
-                    if packet.emsg == 5457:
-                        from pysteam.proto.steammessages_clientserver_2_pb2 import CMsgGCClient
+                if packet.emsg == 5457:
+                    gc = CMsgGCClient()
+                    gc.ParseFromString(packet.body)
 
-                        gc = CMsgGCClient()
-                        gc.ParseFromString(packet.body)
+                    entry["appid"] = gc.appid
+                    entry["message_type"] = (
+                        gc.msgtype & 0x7FFFFFFF
+                    )
+                    entry["payload_length"] = len(gc.payload)
+                    entry["payload_preview"] = (
+                        gc.payload[:100].hex()
+                    )
 
-                        entry["appid"] = gc.appid
-                        entry["message_type"] = gc.msgtype & 0x7FFFFFFF
-                        entry["payload_preview"] = gc.payload[:100].hex()
+                results["responses"].append(entry)
 
-                    results["responses"].append(entry)
+            except Exception as exc:
+                results["steps"].append({
+                    "step": "Receive",
+                    "attempt": attempt + 1,
+                    "error": type(exc).__name__,
+                    "details": str(exc)
+                })
+                break
 
-                    if (
-                        packet.emsg == 5457
-                        and entry.get("message_type") == 4004
-                    ):
-                        results["steps"].append({
-                            "step": "Dota ClientWelcome",
-                            "status": "received"
-                        })
-                        return {
-                            "status": "success",
-                            "results": results
-                        }
-
-                except Exception as exc:
-                    results["steps"].append({
-                        "step": "Receive",
-                        "attempt": attempt,
-                        "error": type(exc).__name__,
-                        "details": str(exc)
-                    })
-                    break
+        results["packets_received"] = len(
+            results["responses"]
+        )
 
         return {
             "status": "success",
