@@ -468,7 +468,7 @@ async def test_dota_gc():
         gc_message = CMsgGCClient(
             appid=570,
             msgtype=0x80000000 | 4006,
-            payload=b"\x38\x01"
+            payload=b"\x18\x68\x38\x01"
         )
 
         # Explicitly set Dota routing in the Steam packet header.
