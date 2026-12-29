@@ -198,10 +198,10 @@
             <div class="stat-label">Successful Clears</div>
         </div>
 
-        <div class="stat-card">
-            <div class="stat-number">186</div>
-            <div class="stat-label">Souvenirs Available</div>
-        </div>
+<div class="stat-card">
+    <div class="stat-number" id="souvenirStat">0 / 186</div>
+    <div class="stat-label">Souvenirs Collected</div>
+</div>
 
         <div class="stat-card">
             <div class="stat-number">128</div>
@@ -258,5 +258,28 @@
     MIDWAY TRACKER · DARK CARNIVAL
 </footer>
 
+
+<script>
+async function loadDashboardStats() {
+    try {
+        const response = await fetch("/api/collection");
+
+        if (!response.ok) {
+            throw new Error("Could not load collection");
+        }
+
+        const data = await response.json();
+
+        document.getElementById("souvenirStat").textContent =
+            `${data.collected} / ${data.total}`;
+
+    } catch (error) {
+        console.error("Dashboard stats error:", error);
+    }
+}
+
+loadDashboardStats();
+</script>
+    
 </body>
 </html>
