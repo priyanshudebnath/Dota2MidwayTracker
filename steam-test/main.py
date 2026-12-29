@@ -412,12 +412,12 @@ async def inspect_playing():
     return results
 
 
+
 @app.get("/test-dota-gc")
 async def test_dota_gc():
+    import asyncio
     import struct
 
-    from pysteam.protocol import encode_packet
-    from pysteam.proto.steammessages_base_pb2 import CMsgProtoBufHeader
     from pysteam.proto.steammessages_clientserver_2_pb2 import CMsgGCClient
 
     if steam_client is None or login_state["status"] != "connected":
@@ -431,8 +431,16 @@ async def test_dota_gc():
         "responses": []
     }
 
+    def varint(value):
+        output = bytearray()
+        while value > 127:
+            output.append((value & 127) | 128)
+            value >>= 7
+        output.append(value)
+        return bytes(output)
+
     try:
-        # Step 1: Clear old events.
+        # Clear previous Steam events.
         cleared = 0
 
         while not steam_client._events.empty():
@@ -447,61 +455,60 @@ async def test_dota_gc():
             "cleared": cleared
         })
 
-        # Step 2: Tell Steam Dota 2 is running.
-        games_played_payload = (
-            b"\x0a\x09\x11" + struct.pack("<Q", 570)
+        # Build the Dota 2 GamePlayed protobuf entry.
+        account_id = int(steam_client.steam_id) & 0xFFFFFFFF
+
+        game = (
+            b"\x11"
+            + struct.pack("<Q", 570)
+            + b"\x3a\x05Dota 2"
+            + b"\x50\x00"
+            + b"\x58\x01"
+            + b"\x60"
+            + varint(account_id)
         )
 
+        games_played_payload = (
+            b"\x0a"
+            + varint(len(game))
+            + game
+            + b"\x10\x10"
+        )
+
+        # Send ClientGamesPlayedWithDataBlob.
         await steam_client.send(
-            742,
+            5410,
             games_played_payload
         )
 
         results["steps"].append({
-            "step": "ClientGamesPlayed",
-            "status": "sent"
+            "step": "ClientGamesPlayedWithDataBlob",
+            "status": "sent",
+            "appid": 570,
+            "owner_id": account_id,
+            "payload": games_played_payload.hex()
         })
 
         await asyncio.sleep(5)
 
-        # Step 3: Build the Dota ClientHello GC message.
-        gc_message = CMsgGCClient(
-            appid=570,
-            msgtype=0x80000000 | 4006,
-            payload=b"\x18\x68\x38\x01"
+        # Send Dota GC ClientHello.
+        hello_payload = b"\x18\x68\x38\x01"
+
+        await steam_client.send_gc(
+            570,
+            0x80000000 | 4006,
+            hello_payload
         )
 
-        # Explicitly set Dota routing in the Steam packet header.
-        header = CMsgProtoBufHeader()
-
-        if steam_client.steam_id is not None:
-            header.steamid = steam_client.steam_id
-
-        if steam_client.session_id is not None:
-            header.client_sessionid = steam_client.session_id
-
-        header.routing_appid = 570
-
-        # Send using the SDK's packet encoder.
-        async with steam_client._send_lock:
-            await steam_client._ws.send(
-                encode_packet(
-                    5452,
-                    gc_message,
-                    header
-                )
-            )
-
         results["steps"].append({
-            "step": "Routed ClientHello",
+            "step": "ClientHello",
             "status": "sent",
             "appid": 570,
-            "routing_appid": 570,
             "message_type": 4006,
-            "payload": "3801"
+            "payload": hello_payload.hex()
         })
 
-        # Step 4: Listen for responses.
+        # Wait for GC response.
         for attempt in range(10):
             try:
                 packet = await steam_client.recv_packet(timeout=3)
@@ -522,7 +529,7 @@ async def test_dota_gc():
                     )
                     entry["payload_length"] = len(gc.payload)
                     entry["payload_preview"] = (
-                        gc.payload[:100].hex()
+                        gc.payload[:200].hex()
                     )
 
                 results["responses"].append(entry)
