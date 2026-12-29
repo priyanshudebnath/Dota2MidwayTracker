@@ -386,21 +386,12 @@ def test_steam_history(
             detail="Invalid admin key"
         )
 
-    api_key = os.getenv("STEAM_API_KEY")
-    account_id = os.getenv("STEAM32_ID")
-
-    if not api_key or not account_id:
-        raise HTTPException(
-            status_code=500,
-            detail="Steam API configuration missing"
-        )
-
     response = requests.get(
         "https://api.steampowered.com/IDOTA2Match_570/GetMatchHistory/v1/",
         params={
-            "key": api_key,
-            "account_id": account_id,
-            "matches_requested": 100
+            "key": os.getenv("STEAM_API_KEY"),
+            "account_id": os.getenv("STEAM32_ID"),
+            "matches_requested": 500
         },
         timeout=30
     )
@@ -410,31 +401,21 @@ def test_steam_history(
     result = response.json().get("result", {})
     matches = result.get("matches", [])
 
-    known_ids = {9174567463, 9174544221}
-
-    known_matches = [
-        {
-            "match_id": match.get("match_id"),
-            "match_seq_num": match.get("match_seq_num"),
-            "lobby_type": match.get("lobby_type"),
-            "start_time": match.get("start_time")
-        }
-        for match in matches
-        if match.get("match_id") in known_ids
-    ]
-
     return {
-        "status": result.get("status"),
+        "status": "success",
         "total_results": result.get("total_results"),
         "matches_returned": len(matches),
-        "known_matches": known_matches,
-        "sample_matches": [
+        "midway_candidates": sum(
+            1 for m in matches
+            if m.get("lobby_type") == 12
+        ),
+        "matches": [
             {
-                "match_id": match.get("match_id"),
-                "match_seq_num": match.get("match_seq_num"),
-                "lobby_type": match.get("lobby_type")
+                "match_id": m.get("match_id"),
+                "match_seq_num": m.get("match_seq_num"),
+                "lobby_type": m.get("lobby_type")
             }
-            for match in matches[:5]
+            for m in matches
         ]
     }
 
