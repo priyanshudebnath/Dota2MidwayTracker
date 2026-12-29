@@ -17,6 +17,7 @@ from catalogue_importer import (
     import_souvenir_hero_pools,
     import_souvenir_image_urls
 )
+from match_importer import import_midway_matches
 from datetime import datetime, timezone
 
 app = FastAPI(
@@ -346,3 +347,27 @@ def get_midway_matches():
         "total": len(matches.data),
         "matches": matches.data
     }
+@app.post("/api/admin/sync-matches")
+def sync_midway_matches(
+    x_admin_key: str = Header(default="")
+):
+    expected_key = os.getenv("ADMIN_IMPORT_KEY", "")
+
+    if not expected_key or not secrets.compare_digest(
+        x_admin_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin key"
+        )
+
+    try:
+        return import_midway_matches()
+
+    except Exception:
+        logging.exception("Midway match sync failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Match sync failed. Check Render logs."
+        )
