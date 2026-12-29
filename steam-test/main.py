@@ -1,6 +1,6 @@
 
-import importlib
 import inspect
+import importlib
 
 from fastapi import FastAPI
 
@@ -15,30 +15,36 @@ def home():
     return {"status": "online"}
 
 
-@app.get("/inspect-login-auto")
-def inspect_login_auto():
+@app.get("/inspect-login-internals")
+def inspect_login_internals():
     try:
-        client_module = importlib.import_module("pysteam.client")
-        auth_module = importlib.import_module("pysteam.accounts.auth")
+        module = importlib.import_module("pysteam.client")
+        client_class = module.SteamClient
 
-        login_method = client_module.SteamClient.login_auto
+        methods = [
+            "_login_auto",
+            "login_auto"
+        ]
 
-        proto = getattr(auth_module, "auth_proto", None)
+        sources = {}
 
-        guard_constants = {}
+        for name in methods:
+            method = getattr(client_class, name, None)
 
-        if proto:
-            for name in dir(proto):
-                if name.startswith("k_EAuthSessionGuardType"):
-                    guard_constants[name] = getattr(proto, name)
+            if method is not None:
+                try:
+                    sources[name] = inspect.getsource(method)
+                except Exception as exc:
+                    sources[name] = str(exc)
+
+        handler = getattr(module, "GuardChallengeHandler", None)
 
         return {
             "status": "success",
-            "login_auto_signature": str(
-                inspect.signature(login_method)
-            ),
-            "login_auto_source": inspect.getsource(login_method),
-            "guard_constants": guard_constants
+            "login_methods": sources,
+            "challenge_handler": str(handler),
+            "handler_module": getattr(handler, "__module__", None),
+            "handler_annotations": getattr(handler, "__annotations__", {})
         }
 
     except Exception as exc:
