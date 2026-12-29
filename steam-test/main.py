@@ -291,3 +291,35 @@ async def test_auth_init():
 
     finally:
         await client.aclose()
+
+@app.get("/inspect-auth")
+async def inspect_auth():
+    import inspect
+    from pysteam import SteamClient
+
+    results = {}
+
+    try:
+        results["client_connect"] = inspect.getsource(
+            SteamClient.connect
+        )
+    except Exception as exc:
+        results["client_connect"] = str(exc)
+
+    try:
+        results["begin_credentials"] = inspect.getsource(
+            SteamClient.auth.fget
+        )
+    except Exception as exc:
+        results["auth_property"] = str(exc)
+
+    try:
+        from pysteam.auth import AuthenticationClient
+
+        results["auth_class"] = inspect.getsource(
+            AuthenticationClient
+        )
+    except Exception as exc:
+        results["auth_class"] = str(exc)
+
+    return results
