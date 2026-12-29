@@ -570,3 +570,50 @@ async def inspect_dispatch_handler():
         "status": "success",
         "results": results
     }
+
+@app.get("/inspect-routing")
+async def inspect_routing():
+    import sys
+
+    found = []
+
+    for module_name, module in list(sys.modules.items()):
+        if not module_name.startswith("pysteam"):
+            continue
+
+        if module is None:
+            continue
+
+        cls = getattr(module, "CMsgProtoBufHeader", None)
+
+        if cls is not None:
+            try:
+                fields = [
+                    {
+                        "name": field.name,
+                        "number": field.number,
+                        "type": field.type
+                    }
+                    for field in cls.DESCRIPTOR.fields
+                ]
+
+                found.append({
+                    "module": module_name,
+                    "fields": fields
+                })
+            except Exception as exc:
+                found.append({
+                    "module": module_name,
+                    "error": str(exc)
+                })
+
+    return {
+        "status": "success",
+        "header_classes_found": len(found),
+        "headers": found,
+        "routing_appid_exists": any(
+            field["name"] == "routing_appid"
+            for item in found
+            for field in item.get("fields", [])
+        )
+    }
