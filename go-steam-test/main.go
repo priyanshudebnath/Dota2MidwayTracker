@@ -666,7 +666,11 @@ func main() {
 				dotaClient.SayHello()
 
 				log.Println("Dota GC hello sent")
-
+				
+			case *steam.SteamFailureEvent:
+				log.Printf("Steam failure response: result=%v, numeric=%d", e.Result, e.Result)
+				setStatus("steam_failure", "Steam rejected or could not complete CM login", fmt.Sprintf("Result: %v (%d)", e.Result, e.Result))
+							
 			case *steam.LogOnFailedEvent:
 				loggedOn.Store(false)
 				gcReady.Store(false)
