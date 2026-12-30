@@ -10,12 +10,14 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	dota2 "github.com/paralin/go-dota2"
+	dotaevents "github.com/paralin/go-dota2/events"
 	"github.com/paralin/go-steam"
 	"github.com/paralin/go-steam/protocol/protobuf/unified"
 	"github.com/sirupsen/logrus"
@@ -27,6 +29,8 @@ var dotaClient *dota2.Dota2
 var connected atomic.Bool
 var loggedOn atomic.Bool
 var authBusy atomic.Bool
+var gcReady atomic.Bool
+var matchRequestBusy atomic.Bool
 
 var stateMu sync.RWMutex
 var authStatus = "starting"
@@ -52,6 +56,7 @@ func getStatus() map[string]interface{} {
 		"steam_connected": connected.Load(),
 		"steam_logged_on": loggedOn.Load(),
 		"dota_registered": dotaClient != nil,
+		"dota_gc_ready":   gcReady.Load(),
 		"auth_status":     authStatus,
 		"message":         authMessage,
 		"error":           authError,
@@ -74,7 +79,6 @@ func requireSecret(next http.HandlerFunc) http.HandlerFunc {
 		next(w, r)
 	}
 }
-
 
 func homeHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -222,7 +226,6 @@ setInterval(refreshStatus, 4000);
 </html>`)
 }
 
-
 func statusHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(getStatus())
@@ -271,14 +274,13 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
-		"status": "login_started",
+		"status":  "login_started",
 		"message": "Steam login started. Refresh the status below.",
 	})
 }
 
 func performLogin(username, password string, codeChannel chan string) {
 	defer func() {
-		// Do not retain the password after authentication finishes.
 		password = ""
 	}()
 
@@ -286,9 +288,9 @@ func performLogin(username, password string, codeChannel chan string) {
 	defer cancel()
 
 	details := &steam.LogOnDetails{
-		Username:            username,
-		Password:            password,
-		DeviceFriendlyName:  "Midway Tracker",
+		Username:               username,
+		Password:               password,
+		DeviceFriendlyName:     "Midway Tracker",
 		ShouldRememberPassword: false,
 
 		ConfirmSteamGuard: func(
@@ -297,7 +299,9 @@ func performLogin(username, password string, codeChannel chan string) {
 		) (string, unified.EAuthSessionGuardType, error) {
 
 			if len(confirmations) == 0 {
-				return "", 0, errors.New("Steam requested verification but supplied no confirmation details")
+				return "", 0, errors.New(
+					"Steam requested verification but supplied no confirmation details",
+				)
 			}
 
 			confirmation := confirmations[0]
@@ -310,7 +314,11 @@ func performLogin(username, password string, codeChannel chan string) {
 
 			select {
 			case code := <-codeChannel:
-				setStatus("verifying_guard_code", "Verifying Steam Guard code", "")
+				setStatus(
+					"verifying_guard_code",
+					"Verifying Steam Guard code",
+					"",
+				)
 				return code, confirmation.Type, nil
 
 			case <-ctx.Done():
@@ -371,13 +379,82 @@ func guardCodeHandler(w http.ResponseWriter, r *http.Request) {
 	case channel <- code:
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{
-			"status": "code_submitted",
+			"status":  "code_submitted",
 			"message": "Steam Guard code submitted",
 		})
 
 	default:
 		http.Error(w, "A code has already been submitted", http.StatusConflict)
 	}
+}
+
+func matchDetailsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	idText := strings.TrimPrefix(r.URL.Path, "/match-details/")
+
+	matchID, err := strconv.ParseUint(idText, 10, 64)
+
+	if err != nil || matchID == 0 {
+		http.Error(w, "Invalid match ID", http.StatusBadRequest)
+		return
+	}
+
+	if !loggedOn.Load() || !gcReady.Load() {
+		http.Error(
+			w,
+			"Steam login or Dota GC session is not ready",
+			http.StatusServiceUnavailable,
+		)
+		return
+	}
+
+	if !matchRequestBusy.CompareAndSwap(false, true) {
+		http.Error(w, "Another match request is running", http.StatusConflict)
+		return
+	}
+	defer matchRequestBusy.Store(false)
+
+	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
+	defer cancel()
+
+	log.Printf("Requesting GC match details: %d", matchID)
+
+	resp, err := dotaClient.RequestMatchDetails(ctx, matchID)
+
+	if err != nil {
+		log.Printf("GC match details request failed: %v", err)
+		http.Error(
+			w,
+			"GC match details request failed: "+err.Error(),
+			http.StatusBadGateway,
+		)
+		return
+	}
+
+	if resp == nil {
+		http.Error(w, "GC returned an empty response", http.StatusBadGateway)
+		return
+	}
+
+	matchText := ""
+
+	if resp.GetMatch() != nil {
+		matchText = fmt.Sprintf("%+v", resp.GetMatch())
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":        "success",
+		"match_id":      matchID,
+		"gc_result":     resp.GetResult(),
+		"match_found":   matchText != "",
+		"match_details": matchText,
+	})
 }
 
 func main() {
@@ -395,7 +472,7 @@ func main() {
 	// Register Dota before connecting to Steam.
 	dotaClient = dota2.New(steamClient, logger)
 
-	// Always consume Steam events.
+	// Always consume Steam and Dota events.
 	go func() {
 		for event := range steamClient.Events() {
 			switch e := event.(type) {
@@ -407,28 +484,65 @@ func main() {
 			case *steam.DisconnectedEvent:
 				connected.Store(false)
 				loggedOn.Store(false)
+				gcReady.Store(false)
 				authBusy.Store(false)
+
 				setStatus("disconnected", "Steam disconnected", "")
 				log.Println("Steam disconnected")
 
 			case *steam.LoggedOnEvent:
 				loggedOn.Store(true)
+				gcReady.Store(false)
 				authBusy.Store(false)
-				setStatus("logged_in", "Steam login successful", "")
+
+				setStatus(
+					"starting_dota_gc",
+					"Steam login successful. Starting Dota Game Coordinator.",
+					"",
+				)
+
 				log.Println("Steam login successful")
+
+				dotaClient.SetPlaying(true)
+				dotaClient.SayHello()
+
+				log.Println("Dota GC hello sent")
 
 			case *steam.LogOnFailedEvent:
 				loggedOn.Store(false)
+				gcReady.Store(false)
 				authBusy.Store(false)
+
 				log.Printf("Steam login failed: %v", e.Err)
-				setStatus("login_failed", "Steam rejected the login", fmt.Sprint(e.Err))
+				setStatus(
+					"login_failed",
+					"Steam rejected the login",
+					fmt.Sprint(e.Err),
+				)
+
+			case *dotaevents.ClientWelcomed:
+				gcReady.Store(true)
+
+				setStatus(
+					"dota_gc_ready",
+					"Dota Game Coordinator session is ready",
+					"",
+				)
+
+				log.Println("Dota GC welcomed the client")
 
 			case steam.FatalErrorEvent:
 				connected.Store(false)
 				loggedOn.Store(false)
+				gcReady.Store(false)
 				authBusy.Store(false)
+
 				log.Printf("Steam fatal error: %v", e)
-				setStatus("connection_error", "Steam connection error", fmt.Sprint(e))
+				setStatus(
+					"connection_error",
+					"Steam connection error",
+					fmt.Sprint(e),
+				)
 
 			case error:
 				log.Printf("Steam error: %v", e)
@@ -443,13 +557,13 @@ func main() {
 	http.HandleFunc("/status", requireSecret(statusHandler))
 	http.HandleFunc("/login", requireSecret(loginHandler))
 	http.HandleFunc("/guard-code", requireSecret(guardCodeHandler))
+	http.HandleFunc("/match-details/", requireSecret(matchDetailsHandler))
 
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	// Start the Steam connection.
 	steamClient.Connect()
 
 	log.Println("HTTP server listening on port", port)
